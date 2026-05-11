@@ -2,6 +2,8 @@
 
 **Privacy-preserving collaborative skip-layer connectors for efficient transformer fine-tuning at the edge.**
 
+[**Project page**](https://vimeto.github.io/bridge-lora/) · [Paper](https://vimeto.github.io/bridge-lora/#abstract) · [Cite](https://vimeto.github.io/bridge-lora/#bibtex)
+
 BridgeLoRA fine-tunes an LLM across an edge↔cloud split by training small *skip connectors* that bridge multiple frozen transformer layers at once. Bridging $d > 1$ layers cuts synchronization points from $O(L)$ to $O(L/d)$ and lets the edge keep the trainable parameters (and, in Edge Fine-tuning Mode, the data and labels) while the server hosts the frozen backbone.
 
 > **BridgeLoRA: Privacy-preserving Collaborative Skip-Layer Connectors for Efficient Transformer Fine-tuning at the Edge.**
