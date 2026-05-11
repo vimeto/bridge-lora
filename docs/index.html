@@ -172,6 +172,9 @@
         <li><strong>Connector design space and configuration guidance</strong>: A deliberate expressiveness gradient (LoRA, GLU-FFN, Transformer) is evaluated across skip distances 2&ndash;30 and two placement strategies on Llama-3.2-3B and Qwen3-4B, with hyperparameter robustness sufficient that we offer a default-recipe cookbook for selecting connector type, gap, and placement under deployment constraints.</li>
         <li><strong>Communication optimizations validated on distributed testbed</strong>: Connector placement strategies and gradient compression techniques achieve up to 40&times; bandwidth reduction with minimal quality loss.</li>
       </ul>
+      <p>
+        Our framework is released at <a href="https://github.com/vimeto/bridge-lora">https://github.com/vimeto/bridge-lora</a>.
+      </p>
     </section>
 
     <!-- ===================== RELATED ===================== -->
@@ -209,7 +212,7 @@
       <h2><span class="num">III</span>BridgeLoRA</h2>
 
       <p>
-        We contribute BridgeLoRA, the first framework to combine skip connectors with distributed edge&ndash;server fine-tuning. Although skip connectors<sup class="cite"><a href="#ref-8">8</a></sup> and compression techniques have been studied independently, their <em>combination</em> for privacy-aware collaborative learning represents a novel contribution that enables bridging of multiple layers across a trust boundary while retaining all task-specific parameters at the edge.
+        We contribute BridgeLoRA, the first framework to combine skip connectors with distributed edge-server fine-tuning. Although skip connectors<sup class="cite"><a href="#ref-8">8</a></sup> and compression techniques have been studied independently, their <em>combination</em> for privacy-aware collaborative learning represents a novel contribution that enables bridging of multiple layers across a trust boundary while retaining all task-specific parameters at the edge.
       </p>
 
       <p>
@@ -337,27 +340,29 @@
       </p>
 
       <div class="algo">
-        <div class="algo__head"><span class="num">Algorithm 1</span>BridgeLoRA Edge Fine-tuning Mode — Training</div>
-        <span class="cm">// Edge: connectors {Cₖ}, embedding E, LM head W_lm, optimizer</span><br/>
-        <span class="cm">// Server: frozen backbone {Lᵢ}; skip positions 𝒮 = {s₀, …, s_K}</span><br/><br/>
-        <span class="kw">for</span> each training step <span class="kw">do</span><br/>
-        <span class="indent"><span class="cm">// — forward pass —</span></span>
-        <span class="indent">Edge: h₀ ← E(input_ids); cache; send to Server</span>
-        <span class="indent"><span class="kw">for</span> k = 0 <span class="kw">to</span> K−1 <span class="kw">do</span></span>
-        <span class="indent2">Server: h_{s_{k+1}} ← L_{s_k+1 : s_{k+1}}(h'_{s_k}); send to Edge</span>
-        <span class="indent2">Edge: δₖ ← Cₖ(h'_{s_k}); cache δₖ</span>
-        <span class="indent2">Edge: h'_{s_{k+1}} ← h_{s_{k+1}} + δₖ; cache; send to Server</span>
-        <span class="indent"><span class="kw">end for</span></span>
-        <span class="indent">Edge: ℒ ← CrossEntropy(W_lm(h'_{s_K}), labels)</span><br/>
-        <span class="indent"><span class="cm">// — backward pass —</span></span>
-        <span class="indent">Edge: ∇h'_{s_K} ← ∇ℒ; send to Server</span>
-        <span class="indent"><span class="kw">for</span> k = K−1 <span class="kw">to</span> 0 <span class="kw">do</span></span>
-        <span class="indent2">Server: ∇h_{s_{k+1}} ← Backprop(∇h'_{s_{k+1}}); send to Edge</span>
-        <span class="indent2">Edge: ∇θ_{Cₖ} from cached h'_{s_k}, δₖ</span>
-        <span class="indent2">Edge: ∇h'_{s_k} ← ∂δₖ/∂h'_{s_k} · ∇h'_{s_{k+1}} + ∇h_{s_{k+1}}</span>
-        <span class="indent"><span class="kw">end for</span></span>
-        <span class="indent">Edge: optimizer.step()</span>
-        <span class="kw">end for</span>
+        <div class="algo__head"><span class="num">Algorithm 1.</span>BridgeLoRA Edge Fine-tuning Mode — Training</div>
+        <div class="algo__body">
+          <div class="line"><span class="cm">// Edge: connectors {Cₖ}, embedding E, LM head W_lm, optimizer</span></div>
+          <div class="line"><span class="cm">// Server: frozen backbone {Lᵢ}; skip positions 𝒮 = {s₀, …, s_K}</span></div>
+          <div class="line"><span class="kw">for</span> each training step <span class="kw">do</span></div>
+          <div class="line i1"><span class="cm">// — forward pass —</span></div>
+          <div class="line i1">Edge: h₀ ← E(input_ids); cache; send to Server</div>
+          <div class="line i1"><span class="kw">for</span> k = 0 <span class="kw">to</span> K−1 <span class="kw">do</span></div>
+          <div class="line i2">Server: h_{s_{k+1}} ← L_{s_k+1 : s_{k+1}}(h'_{s_k}); send to Edge</div>
+          <div class="line i2">Edge: δₖ ← Cₖ(h'_{s_k}); cache δₖ</div>
+          <div class="line i2">Edge: h'_{s_{k+1}} ← h_{s_{k+1}} + δₖ; cache; send to Server</div>
+          <div class="line i1"><span class="kw">end for</span></div>
+          <div class="line i1">Edge: ℒ ← CrossEntropy(W_lm(h'_{s_K}), labels)</div>
+          <div class="line i1"><span class="cm">// — backward pass —</span></div>
+          <div class="line i1">Edge: ∇h'_{s_K} ← ∇ℒ; send to Server</div>
+          <div class="line i1"><span class="kw">for</span> k = K−1 <span class="kw">to</span> 0 <span class="kw">do</span></div>
+          <div class="line i2">Server: ∇h_{s_{k+1}} ← Backprop(∇h'_{s_{k+1}}); send to Edge</div>
+          <div class="line i2">Edge: ∇θ_{Cₖ} from cached h'_{s_k}, δₖ</div>
+          <div class="line i2">Edge: ∇h'_{s_k} ← ∂δₖ/∂h'_{s_k} · ∇h'_{s_{k+1}} + ∇h_{s_{k+1}}</div>
+          <div class="line i1"><span class="kw">end for</span></div>
+          <div class="line i1">Edge: optimizer.step()</div>
+          <div class="line"><span class="kw">end for</span></div>
+        </div>
       </div>
 
       <h4>Edge Fine-tuning Mode (Maximum Privacy)</h4>
@@ -460,9 +465,17 @@
         <figcaption><span class="figlabel">Figure 2.</span> Skip connectors versus standard baselines on Llama-3.2-3B.</figcaption>
       </figure>
 
+      <p>
+        Skip LoRA vs.&nbsp;standard LoRA across ranks shows that Skip LoRA consistently outperforms standard LoRA on Llama-3.2-3B while achieving comparable performance on Qwen3-4B, despite using fewer adapters. On Llama-3.2-3B, Skip LoRA outperforms standard LoRA at all ranks despite using fewer adapters (13 vs 28): at rank 16 (<span class="math">$r$=16</span>), Skip LoRA achieves 1.67 loss versus 1.78 for standard LoRA, a 6.2% improvement. On Qwen3-4B, Skip LoRA matches or exceeds standard LoRA performance: at rank 8, Skip LoRA achieves 1.79 versus 1.90 for standard LoRA, despite using only 47% as many adapters (17 vs 36). This suggests that bridging layers provides complementary information flow to per-layer adaptation, and that the skip residual mechanism enables more efficient parameter utilization. This performance difference may also result from adding LoRA adapters only to the attention projections (Q, K, V, and O), rather than the transformer FFN.
+      </p>
+
+      <p>
+        LoRA at skip positions without skip residuals achieves only 2.66 loss on Qwen3-4B, which is 0.93 points worse than Skip LoRA with residuals at 1.73 on the same model, demonstrating that the residual bridging mechanism is a key innovation.
+      </p>
+
       <h3>Distributed Training Protocols</h3>
       <p>
-        We validate BridgeLoRA's core claim, that skip connectors enable practical pipelined edge&ndash;server communication, using a distributed testbed with actual TCP communication. Our setup uses two nodes on the LUMI supercomputer, each with AMD MI250X GPUs and Slingshot interconnect. The server node runs the frozen backbone across 7 GPUs via DDP; the edge node runs connectors on 1 GPU. Communication uses TCP sockets and PyTorch tensor serialization. Added latency (20&ndash;500ms) simulates WAN conditions.
+        We validate BridgeLoRA's core claim, that skip connectors enable practical pipelined edge-server communication, using a distributed testbed with actual TCP communication. Our setup uses two nodes on the LUMI supercomputer, each with AMD MI250X GPUs and Slingshot interconnect. The server node runs the frozen backbone across 7 GPUs via DDP; the edge node runs connectors on 1 GPU. Communication uses TCP sockets and PyTorch tensor serialization. Added latency (20&ndash;500ms) simulates WAN conditions.
       </p>
 
       <div class="tbl-wrap">
@@ -521,10 +534,51 @@
         We conduct a systematic latency sweep from 0ms to 500ms added network latency using identical configurations (INT8 + Top-K 1% compression, gap-15). Figure&nbsp;3 presents the results, with each data point annotated with both the validation loss (<span class="math">$\mathcal{L}$</span>) and the percentage time overhead. The key finding is that added network latency affects only training time, not model quality. Validation loss remains constant at <span class="math">$\mathcal{L}\approx 1.85$</span> across all latency levels, while training time scales linearly from 77.6&nbsp;s/step (baseline) to 112.1&nbsp;s/step at 500ms (+44.5% overhead). This predictable behavior is acceptable for many deployment scenarios and validates that the reduced synchronization frequency from skip connectors (gap-15 reduces round-trips by 85%) enables practical deployment over a wide range of network latencies.
       </p>
 
+      <h4>Fan-in Placement</h4>
+
+      <div class="tbl-wrap">
+        <table>
+          <caption><span class="figlabel">Table V.</span> Measured end-to-end communication overhead (Qwen3-4B), incl.&nbsp;backbone activations and gradients. Compare Table&nbsp;IX for analytical connector-only one-way volume.</caption>
+          <thead>
+            <tr><th>Connector config</th><th class="num">No. Connectors</th><th class="num">GB/step</th><th class="num">Reduction</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Uniform (gap-2)</td><td class="num">17</td><td class="num">11.46</td><td class="num">&mdash;</td></tr>
+            <tr><td>Uniform (gap-15)</td><td class="num">3</td><td class="num">7.08</td><td class="num">38%</td></tr>
+            <tr><td>Fan-in (3&rarr;last)</td><td class="num">3</td><td class="num best">1.01</td><td class="num best">91%</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tbl-wrap">
+        <table>
+          <caption><span class="figlabel">Table VI.</span> Fan-in vs uniform placement (Qwen3-4B).</caption>
+          <thead>
+            <tr><th>Placement</th><th>Connector</th><th class="num">Val Loss</th><th class="num">Δ vs Uniform</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Uniform (gap-2)</td><td>Transformer</td><td class="num best">1.59</td><td class="num">&mdash;</td></tr>
+            <tr><td>Uniform (gap-2)</td><td>GLU-FFN</td><td class="num best">1.60</td><td class="num">&mdash;</td></tr>
+            <tr><td>Uniform (gap-2)</td><td>LoRA (r=4)</td><td class="num best">1.84</td><td class="num">&mdash;</td></tr>
+            <tr><td>Fan-in (3&rarr;last)</td><td>Transformer</td><td class="num">1.94</td><td class="num best">+0.35</td></tr>
+            <tr><td>Fan-in (3&rarr;last)</td><td>GLU-FFN</td><td class="num">2.00</td><td class="num">+0.40</td></tr>
+            <tr><td>Fan-in (3&rarr;last)</td><td>LoRA (r=4)</td><td class="num">2.37</td><td class="num">+0.53</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        Table&nbsp;V quantifies communication overhead, showing that fan-in placement reduces bandwidth by 7&times; compared to uniform placement for the same number of connectors by batching all transfers into a single synchronization event. This directly addresses the latency constraint in Cloud Offloading Mode training.
+      </p>
+
+      <p>
+        Table&nbsp;VI compares the quality between fan-in and uniform placement. Fan-in placement incurs a quality penalty of 0.35&ndash;0.53 loss depending on connector type, with more expressive connectors (Transformer, GLU-FFN) showing smaller degradation than LoRA. The Transformer connector maintains competitive quality at 1.94 loss even with fan-in placement&mdash;only 0.25 worse than full fine-tuning (1.69). This trade-off may be acceptable for bandwidth-constrained deployments where the 7&times; bandwidth reduction outweighs the quality degradation. For applications where communication is the primary bottleneck (e.g., satellite links, cellular networks), fan-in placement with Transformer connectors provides a compelling configuration.
+      </p>
+
       <h3>Skip Distance &amp; Connector Count</h3>
       <div class="tbl-wrap">
         <table>
-          <caption><span class="figlabel">Table V.</span> Skip-distance ablation. Llama gap-2 LoRA at r=16; Qwen3 LoRA at default rank r=4.</caption>
+          <caption><span class="figlabel">Table VII.</span> Skip-distance ablation. Llama gap-2 LoRA at r=16; Qwen3 LoRA at default rank r=4.</caption>
           <thead>
             <tr><th>Gap</th><th class="num">#Conn.</th><th class="num">Trans.</th><th class="num">GLU-FFN</th><th class="num">LoRA</th></tr>
           </thead>
@@ -548,7 +602,7 @@
       </figure>
 
       <p>
-        Figure&nbsp;4(a) and Table&nbsp;V quantify the quality degradation as skip distance increases. On Llama, increasing skip distance from gap-2 to gap-15 incurs only 0.10&ndash;0.12 loss degradation for Transformer and GLU-FFN connectors (1.47&rarr;1.57 and 1.47&rarr;1.59), while LoRA exhibits larger degradation at 0.17 (1.67&rarr;1.84). Since gap-15 reduces connectors from 13 to 2&mdash;an 85% reduction in network round-trips&mdash;this trade-off may be acceptable for latency-sensitive deployments.
+        Figure&nbsp;4(a) and Table&nbsp;VII quantify the quality degradation as skip distance increases. On Llama, increasing skip distance from gap-2 to gap-15 incurs only 0.10&ndash;0.12 loss degradation for Transformer and GLU-FFN connectors (1.47&rarr;1.57 and 1.47&rarr;1.59), while LoRA exhibits larger degradation at 0.17 (1.67&rarr;1.84). Since gap-15 reduces connectors from 13 to 2&mdash;an 85% reduction in network round-trips&mdash;this trade-off may be acceptable for latency-sensitive deployments.
       </p>
       <p>
         On Qwen3-4B, degradation is somewhat larger due to the deeper architecture (36 vs 28 layers): gap-15 incurs 0.06 loss for Transformer (1.59&rarr;1.65), 0.09 for GLU-FFN (1.60&rarr;1.69), and 0.08 for LoRA (1.84&rarr;1.92). The relative ordering Transformer &gt; GLU-FFN &gt; LoRA remains stable across all skip distances, indicating that the expressiveness advantage of more complex connectors persists as bridging difficulty increases.
@@ -557,10 +611,14 @@
         We extend to gap-30 on Qwen3-4B with a single connector. Even in this extreme configuration, Transformer connectors achieve 1.82 loss&mdash;only 0.23 worse than gap-2, and still competitive with standard LoRA baselines. GLU-FFN achieves 1.88 loss, and LoRA achieves 2.15 loss. The gap-30 results reveal a non-uniform degradation of approximately 0.06&ndash;0.17 loss per 13&ndash;15 additional layers bridged (smaller from gap-2&rarr;15, larger from gap-15&rarr;30), reducing network round-trips by 94% compared to gap-2 placement.
       </p>
 
+      <p>
+        Figure&nbsp;4(b) shows how validation loss scales with connector count. Increasing from 2 to 13 connectors on Llama improves loss 1.84&rarr;1.67, and from 3 to 17 connectors on Qwen3 improves 1.96&rarr;1.73 (0.23 vs.&nbsp;0.11 reduction), which is consistent with Qwen3's deeper architecture benefiting more from additional bridges. With only 3 connectors, we achieve 1.78 (Llama) and 1.96 (Qwen3), being competitive with standard LoRA baselines while requiring only 3 synchronization points per step, vs.&nbsp;13&ndash;17 for gap-2 configurations.
+      </p>
+
       <h3>Cross-Architecture Validation</h3>
       <div class="tbl-wrap">
         <table>
-          <caption><span class="figlabel">Table VI.</span> Cross-architecture comparison at gap-2.</caption>
+          <caption><span class="figlabel">Table VIII.</span> Cross-architecture comparison at gap-2.</caption>
           <thead>
             <tr><th>Connector</th><th class="num">Llama-3.2-3B</th><th class="num">Qwen3-4B</th><th class="num">Δ</th></tr>
           </thead>
@@ -580,10 +638,60 @@
       </figure>
 
       <p>
-        Table&nbsp;VI confirms architecture-independent generalization, with Llama-3.2-3B consistently achieving lower loss than Qwen3-4B across all connector types. The ranking of Transformer &gt; GLU-FFN &gt; LoRA holds consistently for both models, suggesting the relative effectiveness of connector types is architecture-agnostic.
+        Table&nbsp;VIII confirms architecture-independent generalization, with Llama-3.2-3B consistently achieving lower loss than Qwen3-4B across all connector types. The ranking of Transformer &gt; GLU-FFN &gt; LoRA holds consistently for both models, suggesting the relative effectiveness of connector types is architecture-agnostic.
       </p>
       <p>
         Notably, Llama-3.2-3B (3B parameters, 28 layers, <span class="math">$H$=3072</span>) consistently outperforms larger Qwen3-4B (4B parameters, 36 layers, <span class="math">$H$=2560</span>) by 0.12&ndash;0.13 loss for Transformer and GLU-FFN connectors. We observe two structural differences: (1) Llama has fewer layers to bridge (28 vs 36), and (2) Llama has a wider hidden dimension (3072 vs 2560). However, we cannot fully disentangle these factors from differences in pretraining data, tokenizer quality, and base model capabilities. The cross-architecture gap is somewhat larger for LoRA (<span class="math">$\Delta 0.16$</span> at <span class="math">$r=16$</span>), suggesting that the architectural advantage extends to all connector types.
+      </p>
+
+      <div class="tbl-wrap">
+        <table>
+          <caption><span class="figlabel">Table IX.</span> Parameter efficiency comparison.</caption>
+          <thead>
+            <tr><th rowspan="2">Connector</th><th colspan="2" class="num">Loss (<span class="math">$\mathcal{L}$</span>)</th><th colspan="2" class="num">Params</th></tr>
+            <tr><th class="num">Llama</th><th class="num">Qwen3</th><th class="num">Llama</th><th class="num">Qwen3</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Transformer</td><td class="num best">1.47</td><td class="num">1.59</td><td class="num best">82M</td><td class="num">107M</td></tr>
+            <tr><td>GLU-FFN (1/4&times;)</td><td class="num best">1.51</td><td class="num">1.60</td><td class="num best">61M</td><td class="num">80M</td></tr>
+            <tr><td>LoRA (r=16)</td><td class="num best">1.67</td><td class="num">1.83</td><td class="num best">1.3M</td><td class="num">1.7M</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        Table&nbsp;IX shows that Llama-3.2-3B achieves lower loss with fewer connector parameters across all connector types, quantifying the parameter efficiency advantage of shallower architectures. Llama-3.2-3B achieves 0.12 better loss than Qwen3-4B for Transformer connectors while using 23% fewer total connector parameters (82M vs 107M). The efficiency gap is even more pronounced when considering quality-per-parameter: Llama-3.2-3B achieves 1.47 loss with 82M parameters, while Qwen3-4B requires 107M parameters to achieve only 1.59 loss&mdash;wider and shallower architectures thus provide both better quality and lower memory requirements for skip-connector fine-tuning.
+      </p>
+
+      <h3>Communication Overhead Scaling</h3>
+
+      <div class="tbl-wrap">
+        <table>
+          <caption><span class="figlabel">Table X.</span> Analytical connector-only one-way activation volume (no backbone, no gradients); cf.&nbsp;Table&nbsp;V for measured end-to-end totals.</caption>
+          <thead>
+            <tr><th>Config</th><th class="num">Conn.</th><th class="num">Gap</th><th class="num">GB/step</th><th class="num">Sync Pts</th><th class="num">BW Red.</th></tr>
+          </thead>
+          <tbody>
+            <tr class="group"><td colspan="6">Qwen3-4B (<span class="math">$H=2560$</span>)</td></tr>
+            <tr><td>Uniform (gap-2)</td><td class="num">17</td><td class="num">2</td><td class="num">11.46</td><td class="num">17</td><td class="num">&mdash;</td></tr>
+            <tr><td>Uniform (gap-6)</td><td class="num">6</td><td class="num">6</td><td class="num">4.05</td><td class="num">6</td><td class="num">65%</td></tr>
+            <tr><td>Uniform (gap-15)</td><td class="num">3</td><td class="num">15</td><td class="num">2.02</td><td class="num">3</td><td class="num">82%</td></tr>
+            <tr><td>Fan-in (3 conn.)</td><td class="num">3</td><td class="num">var</td><td class="num">1.01</td><td class="num best">1</td><td class="num">91%</td></tr>
+            <tr><td>gap-30 (single)</td><td class="num">1</td><td class="num">30</td><td class="num best">0.67</td><td class="num best">1</td><td class="num best">94%</td></tr>
+            <tr class="group"><td colspan="6">Llama-3.2-3B (<span class="math">$H=3072$</span>)</td></tr>
+            <tr><td>Uniform (gap-2)</td><td class="num">13</td><td class="num">2</td><td class="num">10.40</td><td class="num">13</td><td class="num">&mdash;</td></tr>
+            <tr><td>Uniform (gap-4)</td><td class="num">7</td><td class="num">4</td><td class="num">5.60</td><td class="num">7</td><td class="num">46%</td></tr>
+            <tr><td>Uniform (gap-9)</td><td class="num">3</td><td class="num">9</td><td class="num best">2.40</td><td class="num">3</td><td class="num best">77%</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        Table&nbsp;X reports data transfer volume, synchronization points, and bandwidth reduction for various connector configurations. Data volume per training step scales linearly with connector count and hidden dimension: for Qwen3-4B with gap-2 (17 connectors), each step transfers approximately 11.46 GB of activation and gradient data. Reducing to gap-15 (3 connectors) yields 82% bandwidth reduction, while the extreme gap-30 configuration achieves 94% reduction with only 0.67 GB/step. The key insight is that bandwidth reduction compounds with latency hiding. With gap-15, not only is data volume reduced by 82%, but the remaining transfers are hidden behind 15 layers of server computation. Combined with Top-K 5% gradient sparsification (additional 75% reduction), the effective bandwidth requirement drops from 11.46 GB/step to approximately 0.50 GB/step&mdash;a 23&times; total reduction that makes collaborative training practical over standard broadband connections.
+      </p>
+
+      <p>
+        The synchronization point count directly determines how many times the edge and server must wait for each other per training step. Fan-in placement reduces this to 1 regardless of connector count, which is particularly valuable for networks with high round-trip latency but adequate bandwidth. In contrast, uniform placement with gap-2 requires 13&ndash;17 synchronization points, making it unsuitable for high-latency scenarios despite potentially higher quality.
       </p>
 
       <h3>Ablation Studies</h3>
@@ -624,8 +732,27 @@
         Figure&nbsp;8 demonstrates that skip connectors generalize effectively to instruction-tuning tasks (Aya-SFT: 35&ndash;36% improvement) and reasoning tasks (OpenThoughts: 2&ndash;5%), which share long, coherent sequences. Training degrades performance on specialized text (FineMath: 56%, FineWeb2-HQ: 5%) and synthetic instruction-following (Magpie: 144&ndash;146%). For Magpie, the base model already achieves low loss (1.04&ndash;1.07), suggesting these synthetic examples closely match the pre-training distribution; skip connectors disrupt this alignment. The pattern suggests that skip connector effectiveness depends on how well the training data aligns with the model's pre-training distribution: highly aligned data (Magpie) sees degradation, while instruction-tuning and reasoning tasks benefit from the bridging mechanism.
       </p>
 
+      <h3>Training Dynamics</h3>
+
+      <div class="tbl-wrap">
+        <table>
+          <caption><span class="figlabel">Table XI.</span> Extended training impact (gap-2).</caption>
+          <thead>
+            <tr><th>Model</th><th>Connector</th><th class="num">105 steps</th><th class="num">350 steps</th><th class="num">555 steps</th></tr>
+          </thead>
+          <tbody>
+            <tr><td rowspan="3">Llama-3.2-3B</td><td>Transformer</td><td class="num">1.47</td><td class="num best">1.47</td><td class="num best">1.47</td></tr>
+            <tr><td>GLU-FFN</td><td class="num">1.48</td><td class="num">1.48</td><td class="num best">1.47</td></tr>
+            <tr><td>LoRA (r=16)</td><td class="num">1.74</td><td class="num best">1.67</td><td class="num">&mdash;</td></tr>
+            <tr><td rowspan="3">Qwen3-4B</td><td>Transformer</td><td class="num">1.66</td><td class="num best">1.62</td><td class="num">&mdash;</td></tr>
+            <tr><td>GLU-FFN</td><td class="num">1.62</td><td class="num best">1.60</td><td class="num">&mdash;</td></tr>
+            <tr><td>LoRA (r=8)</td><td class="num">1.86</td><td class="num best">1.79</td><td class="num">&mdash;</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       <p>
-        Skip-connector effectiveness depends on how well the training data aligns with the model's pretraining distribution: highly-aligned data (Magpie, base loss 1.04–1.07) sees degradation, while instruction-tuning and reasoning tasks benefit from the bridging mechanism.
+        Table&nbsp;XI compares final validation loss across training durations. Across all connector types and skip distances (gap-2, gap-15, gap-30 on Qwen3-4B), training converges smoothly within 10&ndash;15 optimizer steps; the frozen backbone (97.3% of parameters for Transformer) supplies stable gradients and zero-initialized residuals preserve pretrained behavior, yielding minimal validation-vs-training-loss gap. Most improvement is in the first 3 epochs (105 steps): Transformer/GLU-FFN gain &lt;0.02 from extending to 10 epochs (350 steps) and nothing from 15 (555). LoRA gains more from longer training (0.07 from 105&rarr;350 on Llama) but also plateaus. More expressive connectors thus learn the skip transformation faster; short schedules (&sim;3 epochs) suffice for Transformer/GLU-FFN, &sim;10 for LoRA.
       </p>
     </section>
 

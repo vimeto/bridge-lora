@@ -641,29 +641,39 @@ figcaption .figlabel {
   border: 1px solid var(--rule-soft);
   padding: 1.5rem 1.6rem;
   margin: 2rem 0;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.85rem;
-  line-height: 1.6;
-  overflow-x: auto;
 }
 .algo .algo__head {
   font-family: 'Newsreader', Georgia, serif;
-  font-size: 0.85rem;
-  letter-spacing: 0.05em;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
   color: var(--fg);
   margin-bottom: 1rem;
-  font-variant: small-caps;
-  font-weight: 600;
+  font-weight: 500;
   border-bottom: 1px solid var(--rule-soft);
   padding-bottom: 0.6rem;
 }
-.algo .algo__head .num { color: var(--ink); margin-right: 0.6rem; }
-.algo .kw { color: var(--ink); font-weight: 600; }
-.algo .cm { color: var(--muted); font-style: italic; }
-.algo ol { list-style: decimal inside; padding-left: 0; }
-.algo ol li { margin: 0.15rem 0; }
-.algo .indent { padding-left: 1.4rem; display: block; }
-.algo .indent2 { padding-left: 2.8rem; display: block; }
+.algo .algo__head .num {
+  color: var(--ink);
+  margin-right: 0.6rem;
+  font-variant: small-caps;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+.algo__body {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.algo__body .line {
+  white-space: pre;
+  padding-left: 0;
+}
+.algo__body .line.i1 { padding-left: 1.4rem; }
+.algo__body .line.i2 { padding-left: 2.8rem; }
+.algo__body .kw { color: var(--ink); font-weight: 600; }
+.algo__body .cm { color: var(--muted); font-style: italic; }
 
 /* pull quote — key results */
 .results {
@@ -734,9 +744,19 @@ figcaption .figlabel {
   line-height: 1.55;
   white-space: pre;
 }
-.endmatter pre code {
-  display: block;
-  min-width: max-content;
+.endmatter pre code { display: block; }
+
+/* On phones, soft-wrap the BibTeX so it stays readable without horizontal
+   scroll. Indent wrapped lines slightly so the structure is preserved. */
+@media (max-width: 600px) {
+  .endmatter pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    padding: 1rem 1.1rem;
+    font-size: 0.78rem;
+  }
+  .endmatter pre code { display: block; padding-left: 1.5em; text-indent: -1.5em; }
 }
 .endmatter .links { display: flex; flex-direction: column; gap: 0.6rem; }
 .endmatter .links a {
@@ -868,13 +888,11 @@ li.ref-list-item:target { background: var(--ink-soft); }
   figure img { min-width: 560px; width: 100%; max-width: none; }
   figcaption { min-width: 100%; }
 
-  /* Algorithm block: don't wrap pseudocode lines */
-  .algo {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    white-space: pre;
-    font-size: 0.78rem;
-  }
+  /* Algorithm block: keep pseudocode horizontally scrollable on phones;
+     white-space:pre stays on the per-line elements only, not the wrapper
+     (otherwise the source newlines between <div>s become blank rows). */
+  .algo { padding: 1.1rem 1.2rem; }
+  .algo__body { font-size: 0.74rem; }
 
   /* Equations: scroll instead of forcing tiny font */
   .eq { overflow-x: auto; -webkit-overflow-scrolling: touch; }
