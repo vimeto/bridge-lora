@@ -110,10 +110,7 @@
     <section class="abstract reveal" id="abstract">
       <h2>Abstract</h2>
       <p>
-        Collaborative fine-tuning of large language models faces significant challenges in achieving data privacy, edge-computing feasibility, and communication efficiency simultaneously. We contribute <strong>BridgeLoRA</strong>, a framework that leverages skip connectors bridging <span class="math">$d > 1$</span> transformer layers to reduce synchronization frequency from <span class="math">$O(L)$</span> to <span class="math">$O(L/d)$</span> for an <span class="math">$L$</span>-layer model while preserving all task-specific parameters on the edge.
-      </p>
-      <p>
-        Our experiments show that Transformer skip connectors outperform standard LoRA on the same model (<strong>1.47 vs 1.66 validation loss on Llama-3.2-3B</strong>) while training only 2.7% of parameters. Results from a distributed testbed with TCP communication indicate that increased network latency impacts training time (44% overhead at 500 ms) with model quality unchanged. Three optimizations contribute to this benefit: <em>fan-in placement</em> enables computation–communication overlap with 7× bandwidth reduction; <em>Top-K sparsification</em> provides 75% compression with 0.3% quality loss; and <em>gap-15</em> skip distance reduces round-trips by 85%. To our knowledge, this is the first work to leverage skip connectors for privacy-preserving distributed fine-tuning across the edge–cloud continuum.
+        Collaborative fine-tuning of large language models faces significant challenges in achieving data privacy, edge-computing feasibility, and communication efficiency simultaneously. We contribute BridgeLoRA, a framework that leverages skip connectors bridging <span class="math">$d > 1$</span> transformer layers to reduce synchronization frequency from <span class="math">$O(L)$</span> to <span class="math">$O(L/d)$</span> for an <span class="math">$L$</span>-layer model while preserving all task-specific parameters on the edge. Our experiments show that Transformer skip connectors outperform standard LoRA on the same model (1.47 vs.&nbsp;1.66 validation loss on Llama-3.2-3B) while training only 2.7% of parameters. Results from a distributed testbed with TCP communication indicate that increased network latency impacts training time (44% overhead at 500 ms) with model quality unchanged, which is important for practical edge deployment. Three optimizations contribute to this benefit: fan-in placement enables computation-communication overlap with 7&times; bandwidth reduction; Top-K sparsification provides 75% compression with 0.3% quality loss; and gap-15 skip distance reduces round-trips by 85%. Cross-architecture experiments further reveal that Llama (H=3072, 28 layers) consistently outperforms Qwen3 (H=2560, 36 layers) by &Delta;0.12; this is consistent with shallower-and-wider backbones being easier to bridge, although we cannot fully disentangle depth from differences in pretraining data and tokenizer. While skip adapters have been explored for computational efficiency on single devices, this work is, to our knowledge, the first to leverage them for privacy-preserving distributed fine-tuning across the edge-cloud continuum.
       </p>
     </section>
 
@@ -148,32 +145,32 @@
       <h2><span class="num">I</span>Introduction</h2>
 
       <p>
-        Large language models are increasingly deployed in privacy-sensitive domains such as medical triage, contract analysis, and personal assistants. Effective deployment in these domains benefits from fine-tuning with sensitive data that resides on edge devices — preserving privacy, improving accuracy, and reducing inference-time prompt length. However, edge devices typically lack the compute to fine-tune billion-parameter models locally, while offloading fine-tuning to the cloud exposes sensitive information, including raw inputs, labels, and training gradients.
+        Large language models (LLMs) are increasingly deployed in privacy-sensitive domains such as medical triage involving patient records, contract analysis of confidential documents, and personal assistants handling private communications. In many tasks, effective deployment benefits from LLM fine-tuning with sensitive data that resides on edge devices which helps preserve privacy, improve inference accuracy, and reduce inference-time prompt length. However, edge devices typically lack the computation capacity to fine-tune billion-parameter models locally, while offloading fine-tuning to the cloud exposes sensitive information, including raw inputs, labels, and training gradients to the cloud. This creates a fundamental challenge in the edge-cloud continuum, i.e., achieving server-grade computation capability without exposing task-specific information during fine-tuning.
       </p>
 
       <p>
-        There exists a <span class="term">privacy–computation trade-off</span>: full local training preserves privacy but is often prohibitive; cloud offloading alleviates the edge burden at the cost of potentially revealing inputs, labels, or trainable parameters. A practical edge–server fine-tuning system must satisfy three simultaneous constraints:
+        There exists a <em>privacy-computation trade-off</em>, i.e., full local training preserves privacy but is often computationally prohibitive, whereas offloading alleviates the burden on edge devices at the cost of potentially revealing raw inputs, labels, trainable parameters, or gradients depending on how computation is partitioned between edge and server. Therefore, a practical edge&ndash;server fine-tuning system must satisfy three simultaneous constraints:
       </p>
 
       <ol>
-        <li><strong>Exposure Minimization.</strong> Minimize sensitive information accessible to the cloud — ideally excluding raw inputs, labels, loss values, and trainable-module parameters and gradients.</li>
-        <li><strong>Lightweight Edge Computation.</strong> The edge executes and updates only lightweight modules while the heavy backbone runs on the server.</li>
-        <li><strong>Communication Efficiency.</strong> Round-trips and transfer volume must not dominate training step time under WAN latency and bandwidth limits.</li>
+        <li><strong>Exposure Minimization</strong>: minimize the sensitive information accessible to the cloud&mdash;ideally excluding raw inputs, labels, loss values, and trainable-module parameters/gradients;</li>
+        <li><strong>Lightweight Edge Computation</strong>: the edge executes and updates only lightweight modules while the heavy backbone computation is offloaded to the server; and</li>
+        <li><strong>Communication Efficiency</strong>: round-trips and transfer volume must not dominate training step time under WAN latency and bandwidth limits.</li>
       </ol>
 
       <p>
-        Existing approaches face fundamental trade-offs: split-learning methods like <em>SplitLoRA</em><sup class="cite"><a href="#ref-20">20</a></sup> and <em>MobiLLM</em><sup class="cite"><a href="#ref-21">21</a></sup> partition computation between edge and cloud but expose task-specific parameters or gradients to the server, while skip adapters like <em>Skip2-LoRA</em><sup class="cite"><a href="#ref-8">8</a></sup> target single-device efficiency rather than distributed privacy.
+        Existing approaches face fundamental trade-offs: split learning methods like SplitLoRA<sup class="cite"><a href="#ref-20">20</a></sup> and MobiLLM<sup class="cite"><a href="#ref-21">21</a></sup> partition computation between edge and cloud but expose task-specific parameters or gradients to the server, while skip adapters like Skip2-LoRA<sup class="cite"><a href="#ref-8">8</a></sup> target single-device efficiency rather than distributed privacy.
       </p>
 
       <p>
-        We contribute <strong>BridgeLoRA</strong>, a fine-tuning framework that leverages small trainable modules — <em>skip connectors</em> — bridging <span class="math">$d > 1$</span> frozen transformer layers. This reduces synchronization from <span class="math">$O(L)$</span> to <span class="math">$O(L/d)$</span> while enabling computation–communication overlap. Two operational modes are supported: <em>Edge Fine-tuning Mode</em> keeps labels, loss, and trainable parameters on the edge; <em>Cloud Offloading Mode</em> moves embeddings and loss computation to the server.
+        We contribute BridgeLoRA, a fine-tuning framework at the edge leveraging <em>skip connectors</em><sup class="cite"><a href="#ref-22">22</a>,<a href="#ref-8">8</a></sup>. These are small trainable modules that bridge <span class="math">$d > 1$</span> frozen transformer layers, reducing synchronization from <span class="math">$O(L)$</span> to <span class="math">$O(L/d)$</span> for an <span class="math">$L$</span>-layer model while enabling computation-communication overlap. BridgeLoRA supports two modes, i.e., <em>Edge Fine-tuning Mode</em> and <em>Cloud Offloading Mode</em>. <em>Edge Fine-tuning Mode</em> keeps labels, loss, and trainable parameters at the edge, while <em>Cloud Offloading Mode</em> moves embeddings and loss computation to the cloud server. On the Aya multilingual instruction-tuning dataset<sup class="cite"><a href="#ref-29">29</a></sup>, transformer skip connectors outperform standard LoRA on the same model (1.47 vs.&nbsp;1.66 validation loss on Llama-3.2-3B) while training 2.7% of parameters, and distributed testbed results show latency mainly affects wall-clock time (44% overhead at 500&nbsp;ms) with similar model quality. To the best of our knowledge, BridgeLoRA is the first effort to leverage skip connectors for privacy-aware distributed LLM fine-tuning.
       </p>
 
-      <h4>Contributions</h4>
+      <p>Our contributions are threefold:</p>
       <ul>
-        <li><strong>Exposure-minimizing edge–server framework</strong> with an explicit threat model that keeps task-specific parameters, their gradients, and (in Edge Fine-tuning Mode) the labels and loss on the edge.</li>
-        <li><strong>Connector design space</strong> — a deliberate expressiveness gradient (LoRA, GLU-FFN, Transformer) evaluated across skip distances 2–30 and two placement strategies on Llama-3.2-3B and Qwen3-4B, with a default-recipe cookbook.</li>
-        <li><strong>Communication optimizations</strong> validated on a distributed testbed — connector placement and gradient compression together achieve up to 40× bandwidth reduction with minimal quality loss.</li>
+        <li><strong>Exposure-minimizing edge&ndash;server framework</strong>: BridgeLoRA uses skip connectors with an explicit threat model that keeps task-specific parameters, their gradients, and (in Edge Fine-tuning Mode) the labels and loss on the edge, while reducing synchronization frequency and overlapping transfers with frozen-backbone computation.</li>
+        <li><strong>Connector design space and configuration guidance</strong>: A deliberate expressiveness gradient (LoRA, GLU-FFN, Transformer) is evaluated across skip distances 2&ndash;30 and two placement strategies on Llama-3.2-3B and Qwen3-4B, with hyperparameter robustness sufficient that we offer a default-recipe cookbook for selecting connector type, gap, and placement under deployment constraints.</li>
+        <li><strong>Communication optimizations validated on distributed testbed</strong>: Connector placement strategies and gradient compression techniques achieve up to 40&times; bandwidth reduction with minimal quality loss.</li>
       </ul>
     </section>
 
@@ -181,19 +178,29 @@
     <section id="related" class="reveal">
       <h2><span class="num">II</span>Related Work</h2>
 
-      <h3>Parameter-efficient fine-tuning</h3>
+      <h3>Parameter-Efficient Fine-Tuning</h3>
       <p>
-        Modern LLMs are typically fine-tuned with parameter-efficient methods that freeze the backbone and add small trainable modules. Adapters<sup class="cite"><a href="#ref-3">3</a></sup> insert bottleneck feed-forward modules at each transformer layer; LoRA<sup class="cite"><a href="#ref-1">1</a></sup> attaches low-rank weight updates in parallel to the model's weight matrices; QLoRA<sup class="cite"><a href="#ref-2">2</a></sup> extends this to 4-bit quantized models. Other variants include prefix tuning<sup class="cite"><a href="#ref-4">4</a></sup> and prompt tuning<sup class="cite"><a href="#ref-5">5</a></sup>, which optimize learnable tokens rather than weights. Marouf <em>et&nbsp;al.</em><sup class="cite"><a href="#ref-6">6</a></sup> propose MiMi for learned adapter dimension selection. Existing methods typically place adapters at every layer, which would require communication at each layer boundary in collaborative settings.
+        Modern LLMs are typically fine-tuned using parameter-efficient methods that add small trainable modules while freezing the backbone. Adapters<sup class="cite"><a href="#ref-3">3</a></sup> insert bottleneck feed-forward modules at each transformer layer, while LoRA<sup class="cite"><a href="#ref-1">1</a></sup> attaches low-rank weight updates in parallel to the model's weight matrices, enabling task adaptation by training less than 0.5% of parameters. QLoRA<sup class="cite"><a href="#ref-2">2</a></sup> extends this approach to 4-bit quantized models, enabling fine-tuning of 65B-parameter LLMs on consumer hardware. Other variants include prefix tuning<sup class="cite"><a href="#ref-4">4</a></sup> and prompt tuning<sup class="cite"><a href="#ref-5">5</a></sup>, which optimize learnable tokens rather than weights. One challenge is adapter sizing. Marouf <em>et&nbsp;al.</em><sup class="cite"><a href="#ref-6">6</a></sup> observe that very low-dimensional adapters perform poorly and propose MiMi for learned dimension selection. However, existing methods typically place adapters at every layer, which would require communication at each layer boundary in collaborative settings.
       </p>
 
-      <h3>Placement of adapters &amp; skip-connected adapters</h3>
+      <h3>Placement of Adapters and Skip-Connected Adapters</h3>
       <p>
-        Several works explore sparser placements. AdapterDrop<sup class="cite"><a href="#ref-7">7</a></sup> removes adapters from lower layers with minimal performance loss. Skip-LoRA<sup class="cite"><a href="#ref-8">8</a></sup> adds trainable adapters that bridge multiple layers, reducing backward-pass computation by 82–88%. Combined with activation caching, Skip2-LoRA<sup class="cite"><a href="#ref-8">8</a></sup> reports up to 90% reduction in fine-tuning time. LayerDrop<sup class="cite"><a href="#ref-9">9</a></sup>, BranchyNet<sup class="cite"><a href="#ref-10">10</a></sup>, DeeBERT<sup class="cite"><a href="#ref-11">11</a></sup>, and LayerSkip<sup class="cite"><a href="#ref-12">12</a></sup> attach intermediate exits or learned skip transformations; FlexiDepth<sup class="cite"><a href="#ref-13">13</a></sup> and DiffSkip<sup class="cite"><a href="#ref-14">14</a></sup> add gates to route tokens through either the full layer or a lightweight path. However, these target on-device efficiency, not privacy-preserving distributed settings.
+        Several works explore sparser adapter placements to balance efficiency and expressiveness. AdapterDrop<sup class="cite"><a href="#ref-7">7</a></sup> removes adapters from lower transformer layers, showing minimal performance loss with approximately 36% inference speedup. Skip-LoRA<sup class="cite"><a href="#ref-8">8</a></sup> adds trainable LoRA adapters between the output of the last layer and the inputs of earlier layers, creating skip connections that bridge multiple layers. This reduces the backward-pass computation by 82&ndash;88% relative to LoRA-All. Combined with activation caching in Skip2-LoRA, the authors report up to 90% reduction in fine-tuning time without accuracy loss. However, Skip2-LoRA targets computational efficiency for on-device training rather than privacy-preserving distributed settings.
       </p>
 
-      <h3>Collaborative &amp; privacy-preserving learning</h3>
+      <h3>Dynamic Layer Skipping</h3>
       <p>
-        Federated learning<sup class="cite"><a href="#ref-15">15</a></sup> trains models across distributed data without centralization, but gradient updates can leak training data<sup class="cite"><a href="#ref-16">16</a></sup>. Differential privacy<sup class="cite"><a href="#ref-17">17</a></sup> mitigates this only at nontrivial accuracy cost. Split learning<sup class="cite"><a href="#ref-18">18</a></sup> partitions models between client and server, but intermediate activations at the cut layer can be highly correlated with raw input<sup class="cite"><a href="#ref-19">19</a></sup>. <em>SplitLoRA</em><sup class="cite"><a href="#ref-20">20</a></sup> divides LLMs at a cut layer; <em>MobiLLM</em><sup class="cite"><a href="#ref-21">21</a></sup> trains an auxiliary network on the server fused with the frozen backbone. Both expose task-specific parameters or gradients to the server. Residual connections<sup class="cite"><a href="#ref-22">22</a></sup>, DenseNet<sup class="cite"><a href="#ref-23">23</a></sup>, and highway networks<sup class="cite"><a href="#ref-24">24</a></sup> address within-layer stability rather than task-specific adaptation, while BSLoRA<sup class="cite"><a href="#ref-25">25</a></sup> studies layer redundancy in transformers. BridgeLoRA instead keeps adapted state as parametric modules on the edge.
+        LayerDrop<sup class="cite"><a href="#ref-9">9</a></sup> randomly drops layers during training to enable depth reduction in inference, while early-exit networks<sup class="cite"><a href="#ref-10">10</a>,<a href="#ref-11">11</a></sup> attach intermediate classifiers for early stopping. LayerSkip<sup class="cite"><a href="#ref-12">12</a></sup> combines layer dropout with early-exit loss, achieving up to 2.16&times; speedup. FlexiDepth<sup class="cite"><a href="#ref-13">13</a></sup> adds adapters with learned gates to route tokens through either the full layer or a lightweight path, finding that skipping layers requires learned adapters to prevent representation drift. DiffSkip<sup class="cite"><a href="#ref-14">14</a></sup> enables token-wise FFN skipping, showing that a 32-layer LLaMA can skip 8 FFN layers while preserving 91.3% of performance. These techniques demonstrate that learned skip transformations can compensate for bypassed computation, though they focus on single-device efficiency rather than distributed privacy.
+      </p>
+
+      <h3>Collaborative and Privacy-Preserving Learning</h3>
+      <p>
+        Federated learning<sup class="cite"><a href="#ref-15">15</a></sup> trains models across distributed data without centralization, but gradient updates can leak training data<sup class="cite"><a href="#ref-16">16</a></sup>. Differential privacy<sup class="cite"><a href="#ref-17">17</a></sup> mitigates this only at nontrivial accuracy cost. Split learning<sup class="cite"><a href="#ref-18">18</a></sup> partitions models between client and server, but Abuadbba <em>et&nbsp;al.</em><sup class="cite"><a href="#ref-19">19</a></sup> demonstrated that intermediate activations at the cut layer are highly correlated with raw input, leading to severe privacy leakage. Recent work combines split learning with parameter-efficient fine-tuning. SplitLoRA<sup class="cite"><a href="#ref-20">20</a></sup> divides LLMs at a cut layer, with the client handling the early layers and the server handling the later layers and LoRA adapters. MobiLLM<sup class="cite"><a href="#ref-21">21</a></sup> proposes server-assisted side-tuning, training an auxiliary network on the server that is fused with the frozen backbone via summation. However, both approaches expose task-specific parameters or gradients to the server, compromising privacy guarantees. A complementary line uses prompt or prefix tuning<sup class="cite"><a href="#ref-4">4</a>,<a href="#ref-5">5</a></sup>: adapted state takes the form of soft tokens supplied at run time. This fits a server-hosted backbone but is largely orthogonal to our exposure axis, as the server still observes inputs and the adapted state is presented as model input rather than executed within an edge trust boundary. BridgeLoRA instead keeps adapted state as parametric modules on the edge.
+      </p>
+
+      <h3>Skip Connections in Deep Learning</h3>
+      <p>
+        Residual connections<sup class="cite"><a href="#ref-22">22</a></sup> enable training of very deep networks through identity shortcuts of the form <span class="math">$x + f(x)$</span>, which facilitate gradient flow and training stability rather than task-specific adaptation. DenseNet<sup class="cite"><a href="#ref-23">23</a></sup> and highway networks<sup class="cite"><a href="#ref-24">24</a></sup> extend this paradigm with learned gating mechanisms, yet these approaches remain fundamentally concerned with within-layer stability rather than cross-layer adaptation. Transformers exhibit layer redundancy<sup class="cite"><a href="#ref-25">25</a></sup>, where not all layers contribute equally to task-specific transformations. This motivates learned skip transformations that can bridge redundant layers, though existing work does not address how such mechanisms could enable privacy-preserving distributed training.
       </p>
     </section>
 
@@ -202,17 +209,17 @@
       <h2><span class="num">III</span>BridgeLoRA</h2>
 
       <p>
-        BridgeLoRA combines skip connectors<sup class="cite"><a href="#ref-22">22</a>,<a href="#ref-8">8</a></sup> with distributed edge–server fine-tuning. Although skip connectors and compression techniques have been studied independently, their combination for privacy-aware collaborative learning bridges multiple layers across a trust boundary while retaining all task-specific parameters at the edge.
+        We contribute BridgeLoRA, the first framework to combine skip connectors with distributed edge&ndash;server fine-tuning. Although skip connectors<sup class="cite"><a href="#ref-8">8</a></sup> and compression techniques have been studied independently, their <em>combination</em> for privacy-aware collaborative learning represents a novel contribution that enables bridging of multiple layers across a trust boundary while retaining all task-specific parameters at the edge.
       </p>
 
-      <h4>Threat Model</h4>
       <p>
-        We assume an honest-but-curious server that executes the protocol but may inspect any data it receives. In <strong>Edge Fine-tuning Mode</strong>, raw inputs, labels, loss, and all connector parameters and gradients remain on the edge; the server sees only frozen-backbone activations and their gradients. <strong>Cloud Offloading Mode</strong> relaxes this by moving embeddings and loss to the server (exposing tokens and labels), while connector parameters and gradients stay on the edge. BridgeLoRA provides exposure minimization, not cryptographic privacy — intermediate activations remain a leakage surface via inversion attacks<sup class="cite"><a href="#ref-19">19</a></sup>.
+        <strong>Threat model.</strong> We assume an honest-but-curious server that executes the protocol but may inspect any data it receives. In <em>Edge Fine-tuning Mode</em> raw inputs, labels, the loss, and all connector parameters/gradients remain on the edge; the server sees only frozen-backbone activations and their gradients. <em>Cloud Offloading Mode</em> relaxes this by moving embeddings and the loss to the server (exposing tokens and labels), while connector parameters and gradients stay on the edge. The exposure-minimization claim is therefore on connector <em>parameters</em> and the <em>gradients of the loss on those parameters</em>, not on the activation-class connector output <span class="math">$\delta_k$</span>. BridgeLoRA provides exposure minimization, not cryptographic privacy: intermediate activations remain a leakage surface via inversion attacks<sup class="cite"><a href="#ref-19">19</a></sup>.
       </p>
 
-      <h3>Skip-Connector Architecture</h3>
+      <h3>Skip Connector Architecture</h3>
+
       <p>
-        A skip connector <span class="math">$C_{i \to j}$</span> maps hidden states from layer <span class="math">$i$</span> to layer <span class="math">$j$</span>. For <span class="math">$j > i+1$</span> this creates a <em>skip window</em> of <span class="math">$d = j - i$</span> layers:
+        The core architectural innovation of BridgeLoRA pertains to the <em>skip connector</em>. Instead of adapting each layer individually (as in standard LoRA), lightweight modules are trained to bridge multiple frozen layers simultaneously. This reduces the number of synchronization points from <span class="math">$O(L)$</span> to <span class="math">$O(L/d)$</span>, where <span class="math">$d$</span> is the skip distance. A skip connector <span class="math">$C_{i \to j}$</span> maps hidden states from layer <span class="math">$i$</span> to layer <span class="math">$j$</span>. Importantly, for <span class="math">$j > i+1$</span>, this creates a &ldquo;skip window&rdquo; of <span class="math">$d = j-i$</span> layers:
       </p>
 
       <div class="eq"><span class="label">(1)</span>
@@ -220,45 +227,63 @@
       </div>
 
       <p>
-        The frozen layers between <span class="math">$i$</span> and <span class="math">$j$</span> continue to run and produce <span class="math">$h_j$</span>; the connector learns an additive, task-specific correction added on top. The skip window <span class="math">$d$</span> directly controls communication overhead. With per-layer adapters, exchange occurs <span class="math">$L$</span> times per forward pass; with skip distance <span class="math">$d$</span>, only <span class="math">$L/d$</span>. For gap-15 on a 28-layer model, synchronization drops from 28 to 2 round-trips — a 93% reduction in cumulative latency overhead.
+        The skip window <span class="math">$d$</span> directly controls communication overhead. Consider the protocol for each skip window:
+      </p>
+      <ol>
+        <li>Server computes frozen layers <span class="math">$i \to j$</span>, producing <span class="math">$h_j$</span>;</li>
+        <li>Server sends <span class="math">$h_j$</span> to edge; edge computes connector <span class="math">$C_{i \to j}(h_i)$</span>;</li>
+        <li>Edge sends skip residual <span class="math">$\delta = C_{i \to j}(h_i)$</span> to server;</li>
+        <li>Server combines: <span class="math">$h'_{j} = h_{j} + \delta$</span>.</li>
+      </ol>
+      <p>
+        With standard per-layer adapters, this exchange occurs <span class="math">$L$</span> times per forward pass. With skip distance <span class="math">$d$</span>, it occurs only <span class="math">$L/d$</span> times. For gap-15 on a 28-layer model, synchronization drops from 28 to 2 round-trips&mdash;a 93% reduction in cumulative latency overhead. Our distributed experiments (Section&nbsp;V) confirm that latency affects only wall-clock time, not model quality, i.e., at 500ms added latency, training time increases by 44% while validation loss remains unchanged.
       </p>
 
       <p>
-        We consider two placement strategies. <strong>Uniform placement</strong> places connectors at regular intervals; this minimizes the maximum uncorrected distance but incurs <span class="math">$\approx L/d$</span> synchronization points. <strong>Fan-in placement</strong> targets all connectors to a single layer (e.g. the last), enabling <em>computation–communication overlap</em>: the server streams intermediate activations to the edge while continuing backbone computation, and the edge computes all connectors in parallel. Synchronization occurs only at the final layer, reducing overhead to <span class="math">$\mathcal{O}(1)$</span> regardless of connector count.
+        We consider two placement strategies. <strong>Uniform placement</strong> places connectors at regular intervals (e.g., every <span class="math">$d$</span> layers). This minimizes the maximum distance any signal must travel without correction but incurs <span class="math">$\approx L/d$</span> synchronization points. <strong>Fan-in placement</strong> targets all connectors to a single layer (e.g., layer <span class="math">$L-1$</span>), enabling <em>computation-communication overlap</em>, i.e., the server streams intermediate activations to the edge while continuing backbone computation, and the edge computes all connectors in parallel. Synchronization occurs only at the final layer, reducing overhead to <span class="math">$\mathcal{O}(1)$</span> regardless of connector count.
       </p>
 
       <figure>
-        <img src="figures/protocol.png" alt="BridgeLoRA edge–server protocols, edge mode and cloud mode." />
-        <figcaption><span class="figlabel">Figure 1.</span> BridgeLoRA protocols. <strong>(a) Edge mode</strong> — edge holds data, embeddings, connectors, and LM head; server runs frozen layers. <strong>(b) Cloud mode</strong> — embeddings and LM head move to the server; fan-in placement overlaps activation streaming with edge connector compute.</figcaption>
+        <img src="figures/protocol.png" alt="BridgeLoRA edge&ndash;server protocols, edge mode and cloud mode." />
+        <figcaption><span class="figlabel">Figure 1.</span> BridgeLoRA protocols. (a)&nbsp;Edge mode: edge holds data, embeddings, connectors, and LM head; server runs frozen layers. (b)&nbsp;Cloud mode: embeddings/LM head move to server; fan-in placement overlaps activation streaming with edge connector compute.</figcaption>
       </figure>
 
-      <h3>Connector Designs</h3>
+      <h3>Design of Connectors</h3>
       <p>
-        The connector must capture the residual that frozen weights cannot, given the bridging distance, the cross-token mixing needed, and how token-dependent the correction is. We evaluate three architectures spanning a range of expressivity, each motivated by a distinct hypothesis about which structural property the correction requires.
+        The frozen layers between <span class="math">$i$</span> and <span class="math">$j$</span> are not skipped, but continue to run and produce <span class="math">$h_j$</span>. The connector <span class="math">$C_{i \to j}$</span> instead learns an additive task-specific correction that is added on top of the frozen output (Eq.&nbsp;1). It must capture the residual that frozen weights cannot, given the bridging distance <span class="math">$d$</span>, the amount of cross-token mixing the correction needs, and how token-dependent it is. We evaluate three architectures (LoRA, GLU-FFN, Transformer) spanning a range of expressivity, each motivated by a distinct hypothesis about which structural property the correction requires.
       </p>
 
       <h4>LoRA Connector</h4>
+      <p>
+        The LoRA connector adapts LoRA<sup class="cite"><a href="#ref-1">1</a></sup> to operate in <em>representation space</em> rather than weight space. In contrast to standard LoRA, which modifies layer weights through additive updates (<span class="math">$W + \Delta W$</span>), the skip connector transforms activations across layer boundaries:
+      </p>
       <div class="eq">
-        <span class="math display">$$C_{\text{LoRA}}(h) = h \cdot A \cdot B \cdot \frac{\alpha}{r}$$</span>
+        <span class="math display">$$C_{\text{LoRA}}(h) = h \cdot A \cdot B \cdot \frac{\alpha}{r},$$</span>
       </div>
       <p>
-        Adapts LoRA<sup class="cite"><a href="#ref-1">1</a></sup> to <em>representation space</em> rather than weight space: <span class="math">$A \in \mathbb{R}^{H \times r}$</span> and <span class="math">$B \in \mathbb{R}^{r \times H}$</span>, with <span class="math">$B$</span> zero-initialized so the network begins at the pretrained behavior. Scaling <span class="math">$\alpha/r$</span> controls adaptation magnitude (<span class="math">$\alpha = 2r$</span> by default).
+        where <span class="math">$A \in \mathbb{R}^{H \times r}$</span> and <span class="math">$B \in \mathbb{R}^{r \times H}$</span>. The matrix <span class="math">$B$</span> is zero-initialized to preserve pretrained behavior, and the scaling factor <span class="math">$\alpha/r$</span> controls adaptation magnitude (<span class="math">$\alpha=2r$</span> by default). This representation-space formulation complements standard weight-space LoRA: skip connectors apply coherent corrections across multiple layers, whereas LoRA performs localized weight modifications within individual layers.
       </p>
 
       <h4>GLU-FFN Connector</h4>
+      <p>
+        The GLU-FFN connector uses a Gated Linear Unit feed-forward network<sup class="cite"><a href="#ref-26">26</a></sup>, computing
+      </p>
       <div class="eq">
-        <span class="math display">$$C_{\text{FFN}}(h) = \text{SiLU}(h W_{\text{gate}}) \odot (h W_{\text{up}}) \cdot W_{\text{down}}$$</span>
+        <span class="math display">$$C_{\text{FFN}}(h) = \text{SiLU}(h \cdot W_{\text{gate}}) \odot (h \cdot W_{\text{up}}) \cdot W_{\text{down}},$$</span>
       </div>
       <p>
-        Gated linear feed-forward<sup class="cite"><a href="#ref-26">26</a></sup>, with <span class="math">$W_{\text{down}}$</span> zero-initialized for identity behavior at training start. The FFN dimension <span class="math">$H_{\text{ffn}}$</span> is configurable from 1/8 to full model dimension. The gating mechanism provides non-linear, token-dependent transformations that enable richer adaptations than LoRA's linear projections.
+        where <span class="math">$W_{\text{gate}}, W_{\text{up}} \in \mathbb{R}^{H \times H_{\text{ffn}}}$</span> and <span class="math">$W_{\text{down}} \in \mathbb{R}^{H_{\text{ffn}} \times H}$</span>. The FFN dimension <span class="math">$H_{\text{ffn}}$</span> is configurable from 1/8 to full model dimension, enabling parameter-quality trade-offs. All projections are initialized from <span class="math">$\mathcal{N}(0, 0.02^2)$</span>, except <span class="math">$W_{\text{down}}$</span> which is zero-initialized to ensure identity behavior at training start. The gating mechanism provides non-linear, token-dependent transformations that enable richer adaptations than LoRA's linear projections.
       </p>
 
       <h4>Transformer Connector</h4>
+      <p>
+        The Transformer connector implements a full self-attention block with optional FFN. Let <span class="math">$t = h + \text{Attn}(\text{RMSNorm}(h))$</span> denote the post-attention state. The connector computes
+      </p>
       <div class="eq">
-        <span class="math display">$$C_{\text{Trans}}(h) = t + \text{FFN}(\text{RMSNorm}(t)) - h, \quad t = h + \text{Attn}(\text{RMSNorm}(h))$$</span>
+        <span class="math display">$$C_{\text{Trans}}(h) = t + \text{FFN}(\text{RMSNorm}(t)) - h,$$</span>
       </div>
       <p>
-        A full self-attention block with optional FFN. The output projection and FFN down projection are zero-initialized; all other projections use <span class="math">$\mathcal{N}(0, 0.02^2)$</span>. We use configurable attention head count (4–16 tested).
+        returning only the delta (final state minus input), so the skip residual can be added by the model. We use configurable attention head count (4&ndash;16 heads tested). Q, K, V projections operate on the full hidden dimension. The output projection <span class="math">$O$</span> and FFN down projection are zero-initialized; all other projections use <span class="math">$\mathcal{N}(0, 0.02^2)$</span>.
       </p>
 
       <div class="tbl-wrap">
@@ -285,9 +310,30 @@
         </table>
       </div>
 
+      <p>
+        Table&nbsp;I summarizes connector parameter counts under gap-2 configuration for Llama-3.2-3B (13 connectors) and Qwen3-4B (17 connectors). LoRA provides extreme efficiency (&lt;0.01% of model parameters), while Transformer connectors maximize expressiveness (2&ndash;3%). Head count affects only the attention pattern, not total parameters.
+      </p>
+
       <h3>Collaborative Training</h3>
       <p>
-        Both modes share the same training objective and parameter scope. We freeze all backbone parameters — embeddings, transformer layers, and the language-model head — and update only the skip-connector parameters <span class="math">$\theta_C$</span>. The objective is standard next-token prediction; gradients flow through the frozen backbone but only <span class="math">$\theta_C$</span> is updated.
+        Our protocols implement transient synchronous communication, where the edge requires server responses to proceed, but skip connectors reduce the number of synchronization points. We implement two operational modes (Figure&nbsp;1), trading privacy for efficiency. Algorithm&nbsp;1 formalizes Edge Fine-tuning Mode; Cloud Offloading Mode is described as a delta from it below.
+      </p>
+
+      <h4>Training Objective and Trainable Parameters</h4>
+      <p>
+        Both modes share the same training objective and parameter scope; these are design choices of BridgeLoRA, distinct from optimizer and schedule hyperparameters reported in Section&nbsp;IV.
+      </p>
+      <p>
+        <strong>Trainable parameters.</strong> We freeze all backbone parameters&mdash;embeddings (<span class="math">$W_E$</span>), transformer layers (<span class="math">$\{L_1, \ldots, L_N\}$</span>), and the language model head (<span class="math">$W_{lm}$</span>)&mdash;and update only the skip connector parameters <span class="math">$\theta_C$</span>. This reduces trainable parameters from 3&ndash;4B to 0.3&ndash;200M depending on connector type and count (Table&nbsp;I), and is what enables the lightweight-edge property: the edge holds gradient state and optimizer state only for <span class="math">$\theta_C$</span>.
+      </p>
+      <p>
+        <strong>Loss.</strong> The objective is standard next-token prediction,
+      </p>
+      <div class="eq">
+        <span class="math display">$$\mathcal{L} = -\sum_{t} \log p(x_t \mid x_{<t}; \theta_{\text{frozen}}, \theta_C),$$</span>
+      </div>
+      <p>
+        where gradients flow through the frozen backbone but only <span class="math">$\theta_C$</span> is updated. In Edge Fine-tuning Mode this loss is computed entirely on the edge from cached labels; in Cloud Offloading Mode the server computes it on labels supplied by the edge.
       </p>
 
       <div class="algo">
@@ -314,13 +360,22 @@
         <span class="kw">end for</span>
       </div>
 
+      <h4>Edge Fine-tuning Mode (Maximum Privacy)</h4>
       <p>
-        <strong>Cloud Offloading Mode</strong> is structurally Algorithm 1 with three changes: the embedding and LM head move to the server, so the edge sends <code>input_ids</code> / labels and the server computes the loss; each skip block runs in parallel — the server sends <span class="math">$h'_{s_k}$</span> to the edge and computes <span class="math">$h_{s_{k+1}}$</span> while the edge computes <span class="math">$\delta_k$</span>; and on the backward pass the edge does not return the connector-input gradient. This pipelining is what gives Cloud Mode its speedup.
+        Algorithm&nbsp;1 keeps task-specific parameters (connectors, embeddings, LM head) and labels on the edge; server processes only frozen activations. For skip residual <span class="math">$h'_{s_{k+1}} = h_{s_{k+1}} + \delta_k$</span>, gradients flow through both branches: <span class="math">$\nabla h'_{s_k} = \partial \delta_k / \partial h'_{s_k} \cdot \nabla \delta_k + \nabla h_{s_{k+1}}$</span>. Edge caches <span class="math">$h'_{s_k}, \delta_k$</span> for backpropagation. Server never observes tokens, labels, or connector parameters/gradients.
       </p>
 
-      <h4>Bandwidth Optimization</h4>
+      <h4>Cloud Offloading Mode (Maximum Efficiency)</h4>
       <p>
-        <strong>INT8 quantization</strong><sup class="cite"><a href="#ref-2">2</a></sup> reduces activation transfer size by 50% compared to bf16, with no measurable quality degradation. <strong>Top-K gradient sparsification</strong> transmits only the top <span class="math">$k\%$</span> largest-magnitude gradients with their indices; skip-connector gradients are highly sparse, and Top-K at 5% achieves 75% bandwidth reduction at 0.3% quality loss. Combining INT8 with Top-K 1% achieves 40× compression (97.5% bandwidth reduction) with only 0.9% quality loss.
+        Cloud Offloading Mode is structurally Algorithm&nbsp;1 with three changes: (i) the embedding <span class="math">$E$</span> and the LM head <span class="math">$W_{lm}$</span> move to the server, so the edge sends <code>input_ids</code>/labels and the server now computes the loss; (ii) each skip block runs in parallel&mdash;the server sends <span class="math">$h'_{s_k}$</span> to the edge and computes <span class="math">$h_{s_{k+1}} = L_{s_k+1:s_{k+1}}(h'_{s_k})$</span> while the edge computes <span class="math">$\delta_k = C_k(h'_{s_k})$</span>, after which the edge returns <span class="math">$\delta_k$</span> and the server forms <span class="math">$h'_{s_{k+1}} = h_{s_{k+1}} + \delta_k$</span>; and (iii) on the backward pass the edge does not return the connector-input gradient, so the feedthrough term <span class="math">$\partial \delta_k / \partial h'_{s_k}$</span> is dropped and backbone gradients downstream of <span class="math">$s_k$</span> propagate only through the residual branch <span class="math">$\nabla h_{s_{k+1}}$</span>. This approximation costs little empirically (Table&nbsp;III) and is what enables the pipelined activation/connector overlap that gives Cloud Mode its speedup.
+      </p>
+
+      <h4>Bandwidth Optimization (Cross-Mode)</h4>
+      <p>
+        <strong>INT8 Quantization<sup class="cite"><a href="#ref-2">2</a></sup>.</strong> We quantize activations to 8-bit integers before transmission, reducing transfer size by 50% compared to bf16. Our experiments confirm INT8 quantization does not degrade skip connector training quality.
+      </p>
+      <p>
+        <strong>Top-K Gradient Sparsification.</strong> We transmit only the top <span class="math">$k\%$</span> largest-magnitude gradients along with their indices. Our key finding is that skip connector gradients are highly sparse. Top-K at 5% achieves 75% bandwidth reduction with only 0.3% quality degradation (Table&nbsp;IV). Combining INT8 with Top-K 1% achieves 40&times; compression (97.5% bandwidth reduction) with only 0.9% quality loss, enabling deployment over bandwidth-constrained connections.
       </p>
     </section>
 
@@ -328,24 +383,45 @@
     <section id="setup" class="reveal">
       <h2><span class="num">IV</span>Experimental Setup</h2>
 
-      <h4>Models</h4>
+      <h3>Models</h3>
       <p>
-        <strong>Llama-3.2-3B</strong><sup class="cite"><a href="#ref-27">27</a></sup> (28 layers, <span class="math">$H = 3072$</span>, 3B params) and <strong>Qwen3-4B</strong><sup class="cite"><a href="#ref-28">28</a></sup> (36 layers, <span class="math">$H = 2560$</span>, 4B params). Both use grouped-query attention, SwiGLU, and rotary embeddings.
+        We evaluate <strong>Llama-3.2-3B</strong><sup class="cite"><a href="#ref-27">27</a></sup> (28 layers, <span class="math">$H$=3072</span>, 3B params) and <strong>Qwen3-4B</strong><sup class="cite"><a href="#ref-28">28</a></sup> (36 layers, <span class="math">$H$=2560</span>, 4B params). Both use grouped-query attention, SwiGLU, and rotary embeddings.
       </p>
 
-      <h4>Datasets</h4>
+      <h3>Datasets</h3>
       <p>
-        Primary dataset: <strong>Aya Multilingual SFT</strong><sup class="cite"><a href="#ref-29">29</a></sup>, a curated 9,850-sample subset balanced across Finnish, Swedish, English, and Spanish (95/5 train/val split). Generalization is assessed on FineMath, FineWeb2-HQ, OpenThoughts, and Magpie (10K samples each), and catastrophic forgetting is checked with WikiText-2 perplexity.
+        Our primary dataset is Aya Multilingual SFT<sup class="cite"><a href="#ref-29">29</a></sup>, a curated subset of 9,850 samples balanced across four languages, including Finnish, Swedish, English, and Spanish. We use a 95/5 train/validation split with 9,358 and 492 samples, respectively. Following standard practice in parameter-efficient fine-tuning research<sup class="cite"><a href="#ref-1">1</a>,<a href="#ref-2">2</a></sup>, we use validation loss as the primary metric, as accuracy is uninformative for open-ended generation over large vocabularies without verifiable outputs. Additionally, we evaluate catastrophic forgetting through WikiText-2 perplexity (Section&nbsp;V) and assess cross-domain generalization by additionally training on four diverse datasets:
+      </p>
+      <ul>
+        <li>FineMath: 10,000 samples of mathematical reasoning and proofs;</li>
+        <li>FineWeb2-HQ: 10,000 samples of high-quality general web text;</li>
+        <li>OpenThoughts: 10,000 chain-of-thought reasoning traces; and</li>
+        <li>Magpie: 10,000 synthetic instruction-following examples.</li>
+      </ul>
+      <p>These span instruction tuning, text continuation, and domain-specific paradigms.</p>
+
+      <h3>Baselines</h3>
+      <p>
+        We compare against three baselines. <strong>Full fine-tuning</strong> trains all 3&ndash;4B parameters with a lower learning rate of <span class="math">$10^{-5}$</span> and gradient checkpointing to fit in memory. <strong>Standard LoRA</strong><sup class="cite"><a href="#ref-1">1</a></sup> applies LoRA adapters on Q, K, V, and O projections at every layer. <strong>Sparse LoRA (no skip)</strong> (our ablation baseline) places standard LoRA adapters at the same layer positions as skip connectors but <em>without</em> the skip residual connection, testing whether the bridging mechanism is essential or whether sparse adapter placement alone suffices. Throughout the paper, &ldquo;Skip LoRA&rdquo; denotes a LoRA connector <em>with</em> the skip residual; the no-residual ablation is always labelled &ldquo;Sparse LoRA (no skip)&rdquo; or, in tables, &ldquo;LoRA at skip positions (no residual)&rdquo;.
       </p>
 
-      <h4>Baselines</h4>
+      <h3>Metrics</h3>
       <p>
-        <strong>Full fine-tuning</strong> (LR 10⁻⁵, gradient checkpointing). <strong>Standard LoRA</strong> on Q, K, V, O projections at every layer. <strong>Sparse LoRA (no skip)</strong> places standard LoRA adapters at the same positions as skip connectors but without the skip residual — testing whether the bridging mechanism is essential or sparse placement alone suffices.
+        <strong>Validation Loss</strong>: Cross-entropy on held-out Aya data. Primary metric for fine-tuning quality.
+      </p>
+      <p>
+        <strong>WikiText-2 Loss</strong>: Perplexity on standard benchmark. Checks for catastrophic forgetting of general language modeling ability.
+      </p>
+      <p>
+        <strong>Connector Count</strong>: Number of skip connectors&mdash;equivalently, synchronization points per forward pass. Doubles as a coarse <em>exposure-frequency</em> proxy, since each boundary is one activation handoff between edge and server; we treat this as a proxy, not a formal privacy guarantee (Section&nbsp;VI).
+      </p>
+      <p>
+        <strong>Parameter Count</strong>: Trainable parameters as percentage of model. Efficiency metric.
       </p>
 
-      <h4>Training Details</h4>
+      <h3>Training Details</h3>
       <p>
-        AdamW (<span class="math">$\beta_1=0.9$</span>, <span class="math">$\beta_2=0.999$</span>, wd=0.01). Learning rates: 10⁻⁴ for LoRA / FFN, 5·10⁻⁵ for Transformer, 10⁻⁵ for full fine-tuning. Batch size 4 across 8 GPUs (DDP) with 8-step gradient accumulation (effective 256). Sequence length 512, bf16 mixed precision, 3 epochs with cosine schedule and 10% warmup. Default hyperparameters: LoRA rank 4 (<span class="math">$\alpha = 8$</span>), FFN dimension 1/4 of hidden, Transformer with 8 heads.
+        All experiments use the AdamW optimizer with <span class="math">$\beta_1=0.9$</span>, <span class="math">$\beta_2=0.999$</span>, and weight decay of 0.01. We use learning rates of <span class="math">$10^{-4}$</span> for LoRA and FFN connectors, <span class="math">$5\times10^{-5}$</span> for Transformer connectors which benefit from lower rates, and <span class="math">$10^{-5}$</span> for full fine-tuning. Training uses batch size 4, with 8 GPUs using DDP, and gradient accumulation over 8 steps for an effective batch size of 256, with a cosine learning rate schedule with 10% warmup. Sequence length is 512 tokens for all experiments. We train for 3 epochs (105 optimizer steps) unless noted; extended training results (350+ steps) are indicated where applicable. Mixed precision (bf16) is used for efficiency. Default hyperparameters include LoRA rank 4 with <span class="math">$\alpha=8$</span>, FFN dimension at 1/4 of model hidden size, and Transformer connectors with 8 attention heads.
       </p>
     </section>
 
@@ -376,7 +452,7 @@
       </div>
 
       <p>
-        Skip Transformer and GLU-FFN connectors achieve the best results (1.47 loss), outperforming standard LoRA (1.66) by 11%. The frozen backbone provides implicit regularization that prevents overfitting; the training–validation gap is minimal. Skip connectors converge in 3 epochs while full fine-tuning requires longer training, suggesting the skip transformation is inherently simpler to learn than full parameter updates.
+        Table&nbsp;II compares skip connector performance against baselines on Llama-3.2-3B. Skip Transformer and GLU-FFN connectors achieve the best results on the validation set (1.47 loss), outperforming standard LoRA (1.66 loss) by 11%. This comparison is not iso-parameter (Transformer: 2.7% vs LoRA: 0.25%); the primary benefits are reduced synchronization frequency and (with fan-in placement) computation-communication overlap, rather than parameter efficiency. Full fine-tuning was run on Qwen3-4B due to resource constraints, achieving comparable results (1.69 loss). The frozen backbone provides implicit regularization that prevents overfitting, as evidenced by the minimal gap between validation loss (Table&nbsp;II) and training loss. Additionally, skip connectors converge in only 3 epochs while full fine-tuning requires longer training, suggesting the skip transformation is inherently simpler to learn than full parameter updates.
       </p>
 
       <figure>
@@ -386,7 +462,7 @@
 
       <h3>Distributed Training Protocols</h3>
       <p>
-        We validate BridgeLoRA's core claim using a distributed testbed with TCP communication on the LUMI supercomputer. The server node runs the frozen backbone across 7 GPUs via DDP; the edge node runs connectors on 1 GPU. Added latency (20–500 ms) simulates WAN conditions.
+        We validate BridgeLoRA's core claim, that skip connectors enable practical pipelined edge&ndash;server communication, using a distributed testbed with actual TCP communication. Our setup uses two nodes on the LUMI supercomputer, each with AMD MI250X GPUs and Slingshot interconnect. The server node runs the frozen backbone across 7 GPUs via DDP; the edge node runs connectors on 1 GPU. Communication uses TCP sockets and PyTorch tensor serialization. Added latency (20&ndash;500ms) simulates WAN conditions.
       </p>
 
       <div class="tbl-wrap">
@@ -405,7 +481,7 @@
       </div>
 
       <p>
-        At 20 ms, Cloud runs at 56 s/step vs Edge's 89 s/step (1.6× speedup), because Cloud only transmits connector activations and gradients. Going from 20 ms to 100 ms adds ~8% in Edge and ~32% in Cloud; Cloud is more latency-sensitive due to its higher per-step round-trip count.
+        Table&nbsp;III compares Edge Fine-tuning and Cloud Offloading modes on the distributed testbed. Edge-mode wall-clock cost limited Edge runs to ~33 optimizer steps vs.&nbsp;300&ndash;500 for Cloud, so these are protocol-cost comparisons rather than matched-step quality comparisons. At 20&nbsp;ms, Cloud runs at 56&nbsp;s/step vs.&nbsp;Edge's 89&nbsp;s/step (1.6&times; speedup) because it only transmits connector activations/gradients. Going from 20&nbsp;ms to 100&nbsp;ms adds &sim;8% in Edge (89&rarr;96) and &sim;32% in Cloud (56&rarr;74); Cloud is more latency-sensitive due to its higher per-step round-trip count.
       </p>
 
       <h3>Bandwidth Optimization</h3>
@@ -430,13 +506,20 @@
       </div>
 
       <p>
-        Top-K 5% offers the best single-method trade-off: 75% bandwidth reduction at only 0.3% quality degradation. Combining INT8 with Top-K 1% achieves 40× compression with 0.9% quality loss — and notably outperforms INT8 alone (1.810 vs 1.826) while using 20× less bandwidth, suggesting aggressive sparsification provides implicit regularization.
+        Table&nbsp;IV compares gradient compression methods by validation loss, bandwidth reduction, and compression ratio. The actual bandwidth reduction depends on the serialization format. Each retained gradient requires an 8-byte index plus a 2-byte value, making Top-K at 10% equivalent to INT8 (both 50% reduction). However, Top-K at 5% achieves 75% reduction, and Top-K at 1% achieves 95% reduction. Top-K 5% offers the best single-method trade-off with 75% bandwidth reduction and only 0.3% quality degradation (1.798 vs 1.793 baseline).
+      </p>
+      <p>
+        The combination of INT8 quantization with Top-K 1% sparsification achieves 40&times; compression (97.5% bandwidth reduction) with only 0.9% quality degradation (1.810 vs 1.793). For bandwidth-constrained edge deployments over cellular or satellite links, this combined approach makes collaborative fine-tuning practical where it would otherwise be infeasible. Notably, the combined method (1.810) outperforms INT8 alone (1.826) while using 20&times; less bandwidth, suggesting that aggressive sparsification provides implicit regularization.
       </p>
 
+      <h4>Latency Tolerance</h4>
       <figure>
         <img src="figures/fig_latency_tolerance.png" alt="Latency vs validation loss." />
-        <figcaption><span class="figlabel">Figure 3.</span> Network latency vs training time. Validation loss stays flat at ≈1.85 across all latency levels; time overhead scales from +3% at 20 ms to +44.5% at 500 ms.</figcaption>
+        <figcaption><span class="figlabel">Figure 3.</span> Network latency vs training time. Each point shows validation loss (<span class="math">$\mathcal{L}$</span>) and time overhead. Latency affects only training time, not quality: <span class="math">$\mathcal{L}$</span> remains constant at 1.85 while time overhead scales from +3% (20ms) to +45% (500ms).</figcaption>
       </figure>
+      <p>
+        We conduct a systematic latency sweep from 0ms to 500ms added network latency using identical configurations (INT8 + Top-K 1% compression, gap-15). Figure&nbsp;3 presents the results, with each data point annotated with both the validation loss (<span class="math">$\mathcal{L}$</span>) and the percentage time overhead. The key finding is that added network latency affects only training time, not model quality. Validation loss remains constant at <span class="math">$\mathcal{L}\approx 1.85$</span> across all latency levels, while training time scales linearly from 77.6&nbsp;s/step (baseline) to 112.1&nbsp;s/step at 500ms (+44.5% overhead). This predictable behavior is acceptable for many deployment scenarios and validates that the reduced synchronization frequency from skip connectors (gap-15 reduces round-trips by 85%) enables practical deployment over a wide range of network latencies.
+      </p>
 
       <h3>Skip Distance &amp; Connector Count</h3>
       <div class="tbl-wrap">
@@ -461,8 +544,18 @@
 
       <figure>
         <img src="figures/fig2_skip_distance.png" alt="Skip distance and connector count." />
-        <figcaption><span class="figlabel">Figure 4.</span> Quality degrades gracefully from gap-2 to gap-15. Loss improves steadily with connector count from 1.84 (2 conn.) to 1.67 (13 conn.) on Llama.</figcaption>
+        <figcaption><span class="figlabel">Figure 4.</span> Skip distance and connector count on Llama-3.2-3B. (a) Quality degrades gracefully from gap-2 to gap-15. (b) Loss improves steadily with connector count from 1.84 (2 conn.) to 1.67 (13 conn.).</figcaption>
       </figure>
+
+      <p>
+        Figure&nbsp;4(a) and Table&nbsp;V quantify the quality degradation as skip distance increases. On Llama, increasing skip distance from gap-2 to gap-15 incurs only 0.10&ndash;0.12 loss degradation for Transformer and GLU-FFN connectors (1.47&rarr;1.57 and 1.47&rarr;1.59), while LoRA exhibits larger degradation at 0.17 (1.67&rarr;1.84). Since gap-15 reduces connectors from 13 to 2&mdash;an 85% reduction in network round-trips&mdash;this trade-off may be acceptable for latency-sensitive deployments.
+      </p>
+      <p>
+        On Qwen3-4B, degradation is somewhat larger due to the deeper architecture (36 vs 28 layers): gap-15 incurs 0.06 loss for Transformer (1.59&rarr;1.65), 0.09 for GLU-FFN (1.60&rarr;1.69), and 0.08 for LoRA (1.84&rarr;1.92). The relative ordering Transformer &gt; GLU-FFN &gt; LoRA remains stable across all skip distances, indicating that the expressiveness advantage of more complex connectors persists as bridging difficulty increases.
+      </p>
+      <p>
+        We extend to gap-30 on Qwen3-4B with a single connector. Even in this extreme configuration, Transformer connectors achieve 1.82 loss&mdash;only 0.23 worse than gap-2, and still competitive with standard LoRA baselines. GLU-FFN achieves 1.88 loss, and LoRA achieves 2.15 loss. The gap-30 results reveal a non-uniform degradation of approximately 0.06&ndash;0.17 loss per 13&ndash;15 additional layers bridged (smaller from gap-2&rarr;15, larger from gap-15&rarr;30), reducing network round-trips by 94% compared to gap-2 placement.
+      </p>
 
       <h3>Cross-Architecture Validation</h3>
       <div class="tbl-wrap">
@@ -481,40 +574,55 @@
           </tfoot>
         </table>
       </div>
-      <p>
-        Llama-3.2-3B consistently outperforms larger Qwen3-4B by Δ0.12–0.13 for Transformer and GLU-FFN. Llama has fewer layers to bridge (28 vs 36) and a wider hidden dimension (3072 vs 2560). The ranking Transformer &gt; GLU-FFN &gt; LoRA holds consistently for both models, suggesting the relative effectiveness of connector types is architecture-agnostic.
-      </p>
-
       <figure>
         <img src="figures/fig4_cross_arch.png" alt="Cross-architecture comparison." />
         <figcaption><span class="figlabel">Figure 5.</span> Connector quality across Llama-3.2-3B and Qwen3-4B.</figcaption>
       </figure>
 
-      <h3>Ablation: What Converges and What Diverges</h3>
       <p>
-        Skip residuals are essential. Removing the skip residual connection while keeping adapters at the same positions degrades performance from 1.73 to 2.66 loss (+0.93). Embeddings cannot be approximated: SVD-initialized low-rank replacements diverge to &gt; 11.0 loss across all ranks tested; for tied embedding–LM-head models, shared low-rank replacement fails catastrophically (&gt; 260 loss).
+        Table&nbsp;VI confirms architecture-independent generalization, with Llama-3.2-3B consistently achieving lower loss than Qwen3-4B across all connector types. The ranking of Transformer &gt; GLU-FFN &gt; LoRA holds consistently for both models, suggesting the relative effectiveness of connector types is architecture-agnostic.
+      </p>
+      <p>
+        Notably, Llama-3.2-3B (3B parameters, 28 layers, <span class="math">$H$=3072</span>) consistently outperforms larger Qwen3-4B (4B parameters, 36 layers, <span class="math">$H$=2560</span>) by 0.12&ndash;0.13 loss for Transformer and GLU-FFN connectors. We observe two structural differences: (1) Llama has fewer layers to bridge (28 vs 36), and (2) Llama has a wider hidden dimension (3072 vs 2560). However, we cannot fully disentangle these factors from differences in pretraining data, tokenizer quality, and base model capabilities. The cross-architecture gap is somewhat larger for LoRA (<span class="math">$\Delta 0.16$</span> at <span class="math">$r=16$</span>), suggesting that the architectural advantage extends to all connector types.
+      </p>
+
+      <h3>Ablation Studies</h3>
+      <p>
+        Skip connector performance depends on connector type, skip distance, and placement; we therefore conduct ablations to assess the generalizability of these design choices across architectures. Our results reveal consistent patterns: the connector ranking (Transformer &gt; GLU-FFN &gt; LoRA) and hyperparameter robustness are preserved for both Llama-3.2-3B and Qwen3-4B, suggesting that these findings generalize beyond our specific experimental configurations. Figure&nbsp;6 illustrates successful and failed configurations.
       </p>
 
       <figure>
         <img src="figures/fig7_negative.png" alt="Convergence vs divergence map." />
-        <figcaption><span class="figlabel">Figure 6.</span> What converges (green) and diverges (red). Skip connectors with residuals converge between 1.47 and 1.73 across connector types; removing residuals or approximating embeddings with LoRA diverges (&gt;9 loss).</figcaption>
-      </figure>
-
-      <h3>Hyperparameter Robustness</h3>
-      <figure>
-        <img src="figures/fig5_hyperparams.png" alt="Hyperparameter sensitivity." />
-        <figcaption><span class="figlabel">Figure 7.</span> Hyperparameter sensitivity (gap-2). LoRA rank 2–32 is stable, rank 16 optimal; FFN size — 1/4× provides the best trade-off; Transformer heads — 4–16 perform similarly.</figcaption>
+        <figcaption><span class="figlabel">Figure 6.</span> Ablation: what converges (green) and diverges (red). Skip connectors with residuals converge (1.47&ndash;1.73 across connector types); removing residuals or approximating embeddings with LoRA diverges (&gt;9 loss).</figcaption>
       </figure>
 
       <p>
-        Most configurations achieve results within ±0.15 loss on both architectures. For LoRA, ranks 2–32 yield similar performance on Llama (rank 16 best at 1.67); the limited variation suggests the skip transformation is inherently low-rank. For GLU-FFN, 1/4× matches 1/2× on Qwen3, providing an 87.5% parameter reduction with minimal quality loss. For Transformer connectors, 4–16 heads yield nearly identical results, indicating the attention pattern needed for skip connections is simple enough that few heads suffice.
+        <strong>Skip residuals are essential.</strong> Removing the skip residual connection (Eq.&nbsp;1) while keeping adapters at the same positions degrades performance from 1.73 to 2.66 loss (<span class="math">$\Delta$ = +0.93</span>, 54% degradation). We tested this ablation at multiple skip distances (gap-2, gap-4, gap-15) with consistent results.
+      </p>
+      <p>
+        <strong>Embeddings cannot be approximated.</strong> To reduce edge-mode computational requirements, we evaluated replacing embedding matrices with SVD-initialized low-rank counterparts (<span class="math">$A = U_{:,:r} \sqrt{\Sigma_{:r}}$</span>, <span class="math">$B = \sqrt{\Sigma_{:r}} V_{:r,:}^\top$</span>). All configurations diverge to &gt;11.0 loss across ranks 32&ndash;256, as embeddings encode token-level information in a fundamentally non-low-rank structure. For tied embedding-LM head models (Qwen3-4B), shared low-rank replacement fails catastrophically (&gt;260 loss).
       </p>
 
-      <h3>Dataset Generalization</h3>
+      <figure>
+        <img src="figures/fig5_hyperparams.png" alt="Hyperparameter sensitivity." />
+        <figcaption><span class="figlabel">Figure 7.</span> Hyperparameter sensitivity (gap-2). (a) LoRA rank 2&ndash;32: stable, rank 16 optimal. (b) FFN size: 1/4&times; provides the best trade-off. (c) Transformer heads: 4&ndash;16 perform similarly.</figcaption>
+      </figure>
+
+      <p>
+        <strong>Hyperparameter robustness.</strong> Figure&nbsp;7 demonstrates robustness across hyperparameter choices, with most configurations achieving results within <span class="math">$\pm 0.15$</span> loss on both architectures. For LoRA, ranks 2&ndash;32 yield similar performance on Llama-3.2-3B (with rank 16 best at 1.67), and on Qwen3-4B ranks 8/32 with longer training reach 1.78&ndash;1.79; the limited variation across ranks suggests the skip transformation is inherently low-rank. The architecture gap varies with rank: at ranks 8 and 32, the gap shrinks to only 0.02, suggesting that certain hyperparameter choices can partially compensate for architectural differences. For GLU-FFN, even 1/8 dimension achieves 1.52 loss on Llama-3.2-3B&mdash;only 0.04 worse than full dimension while using 8&times; fewer parameters per connector. On Qwen3, 1/4&times; matches 1/2&times; performance (1.60 loss), providing an 87.5% parameter reduction with minimal quality loss.
+      </p>
+      <p>
+        For Transformer connectors, 4&ndash;16 heads yield nearly identical results on Llama (0.01 variance) and similar results on Qwen3 (0.08 variance), indicating that the attention pattern learned for skip connections is simple enough that few heads suffice. Removing the FFN from Transformer connectors increases loss by only 0.12 (1.47&rarr;1.59 on Llama) while reducing parameters by approximately 40%. Overall, the robustness across all hyperparameter choices suggests that resource constraints can guide configuration selection without extensive tuning.
+      </p>
+
       <figure>
         <img src="figures/fig9_datasets.png" alt="Dataset generalization." />
-        <figcaption><span class="figlabel">Figure 8.</span> Skip connectors generalize to instruction-tuning (Aya, 35–36% improvement) and reasoning (OpenThoughts, 2–5%), but degrade on specialized text and synthetic instruction-following (Magpie 144–146%).</figcaption>
+        <figcaption><span class="figlabel">Figure 8.</span> Dataset generalization with base model comparison. Light bars show base model loss; hatched bars show post-training loss. Training improves on Aya-SFT (35&ndash;36%) and OpenThoughts (2&ndash;5%), but degrades on other datasets, with Magpie showing severe degradation (144&ndash;146%).</figcaption>
       </figure>
+
+      <p>
+        Figure&nbsp;8 demonstrates that skip connectors generalize effectively to instruction-tuning tasks (Aya-SFT: 35&ndash;36% improvement) and reasoning tasks (OpenThoughts: 2&ndash;5%), which share long, coherent sequences. Training degrades performance on specialized text (FineMath: 56%, FineWeb2-HQ: 5%) and synthetic instruction-following (Magpie: 144&ndash;146%). For Magpie, the base model already achieves low loss (1.04&ndash;1.07), suggesting these synthetic examples closely match the pre-training distribution; skip connectors disrupt this alignment. The pattern suggests that skip connector effectiveness depends on how well the training data aligns with the model's pre-training distribution: highly aligned data (Magpie) sees degradation, while instruction-tuning and reasoning tasks benefit from the bridging mechanism.
+      </p>
 
       <p>
         Skip-connector effectiveness depends on how well the training data aligns with the model's pretraining distribution: highly-aligned data (Magpie, base loss 1.04–1.07) sees degradation, while instruction-tuning and reasoning tasks benefit from the bridging mechanism.
@@ -523,35 +631,44 @@
 
     <!-- ===================== DISCUSSION ===================== -->
     <section id="discussion" class="reveal">
-      <h2><span class="num">VI</span>Discussion</h2>
+      <h2><span class="num">VI</span>Discussion and Conclusion</h2>
 
       <p>
-        BridgeLoRA represents a <em>systems-optimized</em> approach to model adaptation, prioritizing communication efficiency over expressivity by performing coherent corrections across multiple layers rather than localized per-layer modifications. It addresses the three fundamental challenges introduced earlier.
+        BridgeLoRA represents a <em>systems-optimized</em> approach to model adaptation, prioritizing communication efficiency over expressivity by performing coherent corrections across multiple layers rather than localized per-layer modifications. BridgeLoRA addresses the three fundamental challenges.
       </p>
 
       <h4>Exposure Minimization</h4>
       <p>
-        In Edge Fine-tuning Mode the server never observes raw inputs, labels, loss values, or trainable-module parameters and gradients. Federated-learning gradient-leakage attacks<sup class="cite"><a href="#ref-16">16</a></sup> exploit gradients of <em>trainable</em> parameters; in BridgeLoRA the only gradients crossing the boundary are with respect to frozen-backbone activations. Connector parameter gradients stay on the edge in both modes; Edge Fine-tuning Mode additionally hides labels and loss. Activations remain a leakage surface as in split learning<sup class="cite"><a href="#ref-18">18</a>,<a href="#ref-19">19</a></sup>, but BridgeLoRA reduces this surface to <span class="math">$L/d$</span> states; differential privacy<sup class="cite"><a href="#ref-17">17</a></sup> is a natural complement.
+        In <em>Edge Fine-tuning Mode</em>, the server processes only frozen-backbone activations; it never observes raw inputs, labels, loss values, or trainable-module parameters/gradients. This architectural separation keeps task-specific parameters and training signals on the edge. <em>Cloud Offloading Mode</em> trades some of this separation for efficiency by moving embeddings and loss computation to the server, but trainable connectors remain on the edge. The choice between modes depends on deployment requirements: Edge Fine-tuning Mode for stricter exposure control, Cloud Offloading Mode when fine-tuning must be more performant.
+      </p>
+
+      <h4>Privacy Properties</h4>
+      <p>
+        Federated-learning gradient-leakage attacks<sup class="cite"><a href="#ref-16">16</a></sup> exploit gradients of <em>trainable</em> parameters w.r.t.&nbsp;a labeled batch. In BridgeLoRA the only gradients crossing the boundary are w.r.t.&nbsp;frozen backbone activations; connector parameter gradients <span class="math">$\nabla_{\theta_C}\mathcal{L}$</span> stay on the edge in both modes, and Edge Fine-tuning Mode additionally hides labels and the loss. Activations remain a leakage surface as in split learning<sup class="cite"><a href="#ref-18">18</a>,<a href="#ref-19">19</a></sup>, but BridgeLoRA reduces this surface to <span class="math">$L/d$</span> states; combining with differential privacy<sup class="cite"><a href="#ref-17">17</a></sup> is a natural complement.
       </p>
 
       <h4>Lightweight Edge Computation</h4>
       <p>
-        Skip connectors enable edge devices to participate in fine-tuning by limiting their role to lightweight computation. The edge trains only 2.7% of parameters (Transformer connectors on Llama) while the server handles all frozen-backbone forward and backward passes. The frozen backbone acts as an implicit regularizer; convergence happens within 3 epochs. Connector expressiveness matters: Transformer &gt; GLU-FFN &gt; LoRA holds consistently.
+        Skip connectors enable edge devices to participate in fine-tuning by limiting their role to lightweight computation. The edge trains only 2.7% of parameters (for Transformer connectors on Llama) while the server handles all frozen-backbone forward and backward passes. On Aya-SFT, Transformer skip connectors outperform standard LoRA on the same model (1.47 vs.&nbsp;1.66 validation loss on Llama-3.2-3B). The frozen backbone acts as an implicit regularizer: training and validation curves track closely, and convergence happens within 3 epochs. Connector expressiveness matters: the ranking Transformer &gt; GLU-FFN &gt; LoRA holds consistently, with more expressive connectors better capturing the transformation needed to bridge skipped layers. Llama-3.2-3B (28 layers) outperforms the larger Qwen3-4B (36 layers) by <span class="math">$\Delta 0.12$</span>; while we cannot fully disentangle contributing factors, this pattern is consistent with bridging difficulty scaling with depth rather than capacity.
       </p>
 
       <h4>Communication Efficiency</h4>
       <p>
-        Skip distance directly controls the quality–communication trade-off. Gap-15 reduces round-trips by 85% with only 0.10–0.12 loss degradation; a single connector bridging 30 layers achieves 1.82 loss, remaining competitive with standard LoRA. 500 ms added latency increases step time by 44% with validation loss unchanged. Bandwidth can be reduced aggressively: Top-K at 5% achieves 75% compression with 0.3% quality loss, and combining INT8 with Top-K 1% yields 40× compression with 0.9% quality loss.
+        Skip distance directly controls the quality-communication trade-off. Gap-15 reduces round-trips by 85% (from 13 to 2 connectors on Llama) with only 0.10&ndash;0.12 loss degradation for Transformer and GLU-FFN connectors; a single connector bridging 30 layers achieves 1.82 loss, remaining competitive with standard LoRA. Our distributed testbed experiments show that 500ms added latency increases step time by 44%, yet validation loss remains unchanged, confirming that reduced synchronization frequency effectively mitigates latency impact. Bandwidth can be reduced aggressively: Top-K sparsification at 5% achieves 75% compression with only 0.3% quality degradation, and combining INT8 with Top-K 1% yields 40&times; compression with 0.9% quality degradation. Inference uses the same <span class="math">$L/d$</span> synchronization points as one training forward pass, so a configuration tuned for training (e.g., gap-15) should be the relevant operating point for serving; end-to-end inference benchmarks are future work.
       </p>
 
       <h4>Configuration Guidance</h4>
       <p>
-        Hyperparameter ablations are flat within ±0.15 loss across LoRA rank 2–32, FFN width 1/8–full, and Transformer heads 4–16, so configuration can be chosen by deployment constraint rather than search. <strong>Default recipe:</strong> Transformer at gap-2. If bandwidth- or latency-constrained, increase to gap-15 or use fan-in placement. If parameter-constrained, drop to GLU-FFN at 1/4×; fall back to LoRA only when GLU-FFN is unaffordable.
+        Hyperparameter ablations are flat within <span class="math">$\pm 0.15$</span> loss across LoRA rank 2&ndash;32, FFN width 1/8&ndash;full, and Transformer heads 4&ndash;16, so configuration can be chosen by deployment constraint rather than by search. Default recipe: <em>Transformer at gap-2</em>; if bandwidth/latency-constrained, increase to <em>gap-15</em> or use <em>fan-in placement</em> (<span class="math">$\mathcal{O}(1)$</span> sync points); if parameter/memory-constrained, drop to <em>GLU-FFN at 1/4&times;</em>, falling back to LoRA only when GLU-FFN is unaffordable.
+      </p>
+
+      <p>
+        Our results reveal a fundamental tension between exposure minimization and practicality. <em>Edge Fine-tuning Mode</em> provides maximum separation, but at 89s/step (at 20ms latency) the training time is substantial. <em>Cloud Offloading Mode</em> achieves 56s/step (1.6&times; faster) by transmitting only connector activations/gradients rather than the full backbone round-trips that Edge Mode requires, but at the cost of trusting the server with labels and loss. In practice, Cloud Offloading Mode represents the viable path for fine-tuning tasks that require the trained parameters to reside on the edge devices. The observation that shallower models outperform deeper ones suggests that width should be prioritized over depth in architectures intended for skip bridging.
       </p>
 
       <h4>Limitations</h4>
       <p>
-        Validation loss is standard for parameter-efficient fine-tuning<sup class="cite"><a href="#ref-1">1</a>,<a href="#ref-2">2</a></sup> but does not directly capture downstream task accuracy; benchmark-style evaluation remains future work. Our testbed uses supercomputer nodes with simulated WAN latency; real cellular or satellite edge devices and federated-learning baselines are immediate next steps. Sequences are capped at 512 tokens; longer contexts remain unexplored. BridgeLoRA provides exposure minimization, not cryptographic privacy — intermediate activations may leak via inversion attacks<sup class="cite"><a href="#ref-19">19</a></sup>, and we provide neither empirical leakage analysis nor a formal bound.
+        Several evaluation axes remain open. (i)&nbsp;Validation loss is standard for parameter-efficient fine-tuning<sup class="cite"><a href="#ref-1">1</a>,<a href="#ref-2">2</a></sup> but does not directly capture downstream task accuracy; benchmark-style evaluation is future work. (ii)&nbsp;Our testbed uses supercomputer nodes with simulated WAN latency; real cellular/satellite edge devices and federated-learning baselines are immediate next steps. (iii)&nbsp;Sequences are <span class="math">$\leq 512$</span> tokens and training runs to 555/350 steps on Llama/Qwen3; longer contexts and schedules remain unexplored. (iv)&nbsp;BridgeLoRA provides exposure minimization, not cryptographic privacy; intermediate activations may leak via inversion<sup class="cite"><a href="#ref-19">19</a></sup>, and we provide neither empirical leakage analysis nor a formal bound (DP is a natural complement). (v)&nbsp;The protocol assumes stable connections and does not address fault tolerance.
       </p>
 
       <p>
