@@ -1,0 +1,69 @@
+# Smoke test for gradient accumulation in edge mode
+# Uses small settings to test quickly on CPU
+# Tests that grad_accum=4 works correctly
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/smoke_test_grad_accum.yaml --device cpu
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/smoke_test_grad_accum.yaml --device cpu --max-steps 3 --no-wandb
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 10  # 10 optimizer steps
+  batch_size: 2  # Small batch for smoke test
+  effective_batch_size: 8  # grad_accum = 8/2 = 4
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 2
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 18  # Only 2 connectors for fast testing
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.0
+
+data:
+  dataset: aya-sft
+  languages: [English]
+  max_length: 64  # Very short sequences for speed
+  max_samples: 50  # Minimal data
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 2  # Log every 2 optimizer steps
+  val_interval: null
+  save_interval: null
+  save_dir: ./checkpoints/smoke_test_grad_accum
+  experiment_name: smoke_test_grad_accum
+  use_wandb: false
+
+collaborative:
+  enabled: true
+  log_communication_stats: false
+  save_communication_report: false
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50200  # Different port
+    added_latency_ms: 0.0
+    edge_device: cpu
+    timeout: 300.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true

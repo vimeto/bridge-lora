@@ -1,0 +1,53 @@
+# Experiment 2: Original embedding, LoRA skip connectors, LoRA LM head (trainable)
+# Tests: LoRA skip connectors with trainable LoRA LM head
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.0001
+  epochs: 8
+  batch_size: 4
+  gradient_clip: 1.0
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 100
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.1
+  embedding_lora:
+    enabled: true
+    rank: 32
+    alpha: 64.0
+    dropout: 0.0
+    apply_to_embedding: false  # Original embedding
+    apply_to_lm_head: true     # LoRA LM head
+    tie_weights: false
+    trainable: true
+    init_mode: zeros
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  save_interval: 1000
+  save_dir: ./checkpoints/exp2_lora_skip_lora_lmhead
+  experiment_name: exp2_lora_skip_lora_lmhead
+  use_wandb: true
+  wandb_project: bridge-lora

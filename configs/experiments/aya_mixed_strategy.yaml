@@ -1,0 +1,68 @@
+# Aya SFT training with mixed connector strategy
+# Different connector types at different depths
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.0001
+  epochs: 3
+  batch_size: 4
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 100
+
+connectors:
+  strategy: mixed
+  skip_distance: 2
+  layers:
+    # Shallow layers (0-11): Use lightweight LoRA
+    - start: 0
+      end: 11
+      type: lora
+      config:
+        rank: 2
+        alpha: 4.0
+        dropout: 0.0
+
+    # Middle layers (12-23): Use moderate FFN
+    - start: 12
+      end: 23
+      type: ffn
+      config:
+        hidden_dim: 512
+        activation: silu
+        use_glu: true
+        dropout: 0.1
+
+    # Deep layers (24-33): Use powerful Transformer blocks
+    - start: 24
+      end: 33
+      type: transformer
+      config:
+        num_heads: 4
+        head_dim: 64
+        has_ffn: true
+        ffn_config:
+          hidden_dim: 512
+          activation: silu
+          use_glu: true
+        dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  save_interval: 1000
+  save_dir: ./checkpoints/aya_mixed_strategy
+  experiment_name: aya_mixed_strategy

@@ -1,0 +1,96 @@
+# Distributed LoRA skip connectors experiment (EDGE MODE) - GAP15 with full bf16
+# Uses skip_distance=15 (3 connectors) with no quantization (full bf16 precision)
+#
+# Architecture:
+#   Edge Process: embedding → connectors → LM head → loss computation
+#   Server Process: backbone transformer layers only (frozen)
+#
+# Quantization:
+#   - Activations: bf16 (full precision)
+#   - Gradients: bf16 (full precision)
+#   - This is the baseline for comparison with INT8 variants
+#
+# Skip mappings (Qwen3-4B, 36 layers):
+#   - Layer 0 → Layer 15
+#   - Layer 15 → Layer 30
+#   - Layer 30 → Layer 35
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/lora_gap15_edge_bf16.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/lora_gap15_edge_bf16.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 100
+  batch_size: 4
+  effective_batch_size: 32
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 5
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 15
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.05
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 1
+  val_interval: 10
+  save_interval: 25
+  save_dir: ./checkpoints/distributed/lora_gap15_bf16
+  experiment_name: lora_gap15_edge_bf16
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    # EDGE MODE: embedding, LM head, loss on edge
+    edge_mode: edge
+    # ASYNC MODE: overlap backbone computation with edge communication
+    async_mode: true
+    # No INT8 quantization - full bf16 precision
+    quantization:
+      enabled: false
+      quantize_activations: false
+      quantize_gradients: false
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1

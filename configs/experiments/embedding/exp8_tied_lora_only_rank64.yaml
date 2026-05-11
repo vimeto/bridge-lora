@@ -1,0 +1,50 @@
+# Experiment 8: Tied LoRA embedding + LM head (trainable), NO skip connectors, rank 64
+# Tests: Tied LoRA weights only (no skip connectors) - baseline for embedding LoRA training
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.0001
+  epochs: 8
+  batch_size: 4
+  gradient_clip: 1.0
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 100
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: custom  # Use custom with empty mappings to disable skip connectors
+  custom_mappings: []  # No skip connectors
+  embedding_lora:
+    enabled: true
+    rank: 64
+    alpha: 128.0
+    dropout: 0.0
+    apply_to_embedding: true   # Required for tie_weights
+    apply_to_lm_head: true     # Required for tie_weights
+    tie_weights: true          # Share LoRA weights between embedding and LM head
+    trainable: true
+    init_mode: zeros
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  save_interval: 1000
+  save_dir: ./checkpoints/exp8_tied_lora_only_rank64
+  experiment_name: exp8_tied_lora_only_rank64
+  use_wandb: true
+  wandb_project: bridge-lora

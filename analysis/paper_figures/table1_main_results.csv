@@ -1,0 +1,16 @@
+Model,Connector,Gap,Val Loss,Steps,Run
+Llama-3.2-3B,Transformer,2,1.436859130859375,111,llama_transformer_gap2
+Llama-3.2-3B,Transformer,15,1.565643310546875,444,llama_transformer_gap15_v2
+Llama-3.2-3B,GLU-FFN,2,1.4615478515625,111,llama_ffn_gap2
+Llama-3.2-3B,GLU-FFN,15,1.585968017578125,555,llama_ffn_gap15_v2
+Llama-3.2-3B,LoRA,2,1.6687878370285034,350,llama_lora_rank16_gap2_v2
+Llama-3.2-3B,LoRA,15,1.8406982421875,370,llama_lora_gap15_v2
+Qwen3-4B,Transformer,2,1.5881001949310305,175,transformer_full_gap2_collab
+Qwen3-4B,Transformer,15,1.6489800214767456,175,transformer_full_gap15_collab
+Qwen3-4B,Transformer,30,1.823529362678528,175,transformer_full_gap30_collab
+Qwen3-4B,GLU-FFN,2,1.5987430810928345,350,qwen3_ffn_half_gap2_v2
+Qwen3-4B,GLU-FFN,15,1.6932966709136963,175,glu_quarter_gap15_collab
+Qwen3-4B,GLU-FFN,30,1.8777897357940672,175,glu_quarter_gap30_collab
+Qwen3-4B,LoRA,2,1.732525110244751,296,exp2_lora_skip_lora_lmhead
+Qwen3-4B,LoRA,15,1.9224015474319456,175,lora_gap15_collab
+Qwen3-4B,LoRA,30,2.15010404586792,175,lora_gap30_collab

@@ -1,0 +1,72 @@
+# Collaborative LoRA Training - Gap 2
+# ===================================
+# LoRA connectors with skip_distance=2, simulating edge device network latency
+# Adapters run on simulated edge devices with 10-100ms delay
+# Backbone runs on main GPU without delay
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 5
+  batch_size: 8
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 100
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: fp16
+
+logging:
+  log_interval: 5
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/collaborative/lora_gap2_collab
+  experiment_name: lora_gap2_collab
+  use_wandb: true
+  wandb_project: bridge-lora-collaborative
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 4
+
+# Collaborative inference settings
+collaborative:
+  enabled: true
+  num_edge_devices: 1
+  edge_compute_device: cpu  # Ignored - connectors stay on GPU with model
+  min_latency_ms: 10.0
+  max_latency_ms: 100.0
+  bandwidth_mbps: 100.0
+  jitter_factor: 0.1
+  packet_loss_rate: 0.0
+  simulate_delays: false  # Disable time.sleep for fast training (metrics still tracked)
+  strategy: connector_only
+  log_communication_stats: true
+  save_communication_report: true

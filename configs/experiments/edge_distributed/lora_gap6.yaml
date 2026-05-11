@@ -1,0 +1,97 @@
+# Distributed LoRA skip connectors experiment (EDGE MODE) - GAP6
+# Uses skip_distance=6 (6 connectors) for medium connector density
+#
+# Architecture:
+#   Edge Process: embedding → connectors → LM head → loss computation
+#   Server Process: backbone transformer layers only (frozen)
+#
+# Timing estimates (based on observed runs):
+#   - skip_distance=6 → 6 connectors (vs 3 for gap15, 18 for gap2)
+#   - Estimated ~100-130s per optimizer step
+#   - 3 hours ≈ ~85-100 optimizer steps
+#
+# Skip mappings (Qwen3-4B, 36 layers):
+#   - Layer 0 → Layer 6
+#   - Layer 6 → Layer 12
+#   - Layer 12 → Layer 18
+#   - Layer 18 → Layer 24
+#   - Layer 24 → Layer 30
+#   - Layer 30 → Layer 35
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/edge_distributed/lora_gap6.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/edge_distributed/lora_gap6.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 90  # ~3 hours at ~120s/step
+  batch_size: 4
+  effective_batch_size: 64  # grad_accum = 16
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 10
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 6  # 6 connectors
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.05
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 1
+  val_interval: 20
+  save_interval: 30
+  save_dir: ./checkpoints/edge_distributed/lora_gap6
+  experiment_name: lora_gap6_edge
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true
+    # Full bf16 precision (no quantization)
+    quantization:
+      enabled: false
+      quantize_activations: false
+      quantize_gradients: false
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1

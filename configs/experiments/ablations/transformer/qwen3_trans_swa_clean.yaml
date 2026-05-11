@@ -1,0 +1,76 @@
+# Qwen3-4B Transformer with Sliding Window Attention (Clean Test)
+#
+# This is a clean SWA experiment to isolate whether SWA works with skip connectors.
+# Previous SWA runs all failed, but they were combined with:
+# - Bottleneck dimensions (640 vs 2560)
+# - Tied projections
+# - Fan-in placement
+#
+# This config uses:
+# - Uniform placement (NOT fan-in)
+# - No bottleneck_dim (full hidden size)
+# - No tie_projections
+# - bf16 precision (NOT fp32)
+# - Standard 8 heads, window_size: 128
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.00005
+  epochs: 20
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  weight_decay: 0.01
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 150
+
+connectors:
+  type: transformer
+  skip_distance: 2
+  strategy: uniform  # NOT fan-in (custom_mappings)
+  config:
+    num_heads: 8
+    head_dim: 64
+    # SWA specific settings
+    use_sliding_window: true
+    window_size: 128  # 1/4 of max_length (512)
+    # Standard transformer settings
+    has_ffn: true
+    ffn_config:
+      hidden_dim: 2048
+      activation: silu
+      use_glu: true
+    dropout: 0.1
+    # NO bottleneck_dim (use full hidden size)
+    # NO tie_projections
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16  # NOT fp32
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/ablations/qwen3_trans_swa_clean
+  experiment_name: qwen3_trans_swa_clean
+  use_wandb: true
+  wandb_project: bridge-lora
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 4

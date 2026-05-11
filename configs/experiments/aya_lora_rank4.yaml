@@ -1,0 +1,41 @@
+# Aya SFT training with rank-4 LoRA skip connectors
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.0001
+  epochs: 3
+  batch_size: 4
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 100
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null  # Use all ~9,850 samples
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  save_interval: 1000
+  save_dir: ./checkpoints/aya_lora_rank4
+  experiment_name: aya_lora_rank4
+  use_wandb: true
+  wandb_project: bridge-lora

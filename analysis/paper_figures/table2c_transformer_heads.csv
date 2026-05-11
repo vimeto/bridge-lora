@@ -1,0 +1,7 @@
+Model,Heads,Val Loss
+Llama-3.2-3B,4,1.4826
+Llama-3.2-3B,8,1.468
+Llama-3.2-3B,16,1.4695
+Qwen3-4B,4,1.7046
+Qwen3-4B,8,1.6247
+Qwen3-4B,16,1.6373

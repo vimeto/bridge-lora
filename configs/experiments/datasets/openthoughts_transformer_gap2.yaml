@@ -1,0 +1,45 @@
+# OpenThoughts dataset with Transformer skip connectors
+# Dataset: Chain-of-thought reasoning (open-thoughts/OpenThoughts-114k)
+# Model: Qwen3-4B-INSTRUCT (required for SFT data)
+
+model:
+  name: qwen3
+  use_instruct: true  # SFT dataset REQUIRES instruct model
+
+training:
+  learning_rate: 0.00005  # Lower LR for instruct model
+  epochs: 3
+  batch_size: 2  # Smaller batch for longer sequences
+  gradient_clip: 1.0
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 100
+
+connectors:
+  type: transformer
+  skip_distance: 2
+  strategy: uniform
+  config:
+    num_heads: 8
+    head_dim: 64
+    has_ffn: true
+    dropout: 0.1
+
+data:
+  dataset: openthoughts
+  max_length: 1024  # Longer for reasoning traces
+  max_samples: 5000  # 5K samples
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 50
+  save_interval: 500
+  save_dir: ./checkpoints/openthoughts_transformer_gap2
+  experiment_name: openthoughts_transformer_gap2
+  use_wandb: true
+  wandb_project: bridge-lora

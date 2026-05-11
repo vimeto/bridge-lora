@@ -1,0 +1,70 @@
+# Collaborative LoRA Training - Gap 15
+# ====================================
+# LoRA connectors with skip_distance=15 (aggressive skip)
+# Fewer connectors = fewer network round-trips
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 5
+  batch_size: 8
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 100
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 15
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: fp16
+
+logging:
+  log_interval: 5
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/collaborative/lora_gap15_collab
+  experiment_name: lora_gap15_collab
+  use_wandb: true
+  wandb_project: bridge-lora-collaborative
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 4
+
+collaborative:
+  enabled: true
+  num_edge_devices: 1
+  edge_compute_device: cpu
+  min_latency_ms: 10.0
+  max_latency_ms: 100.0
+  bandwidth_mbps: 100.0
+  jitter_factor: 0.1
+  packet_loss_rate: 0.0
+  simulate_delays: false
+  strategy: connector_only
+  log_communication_stats: true
+  save_communication_report: true

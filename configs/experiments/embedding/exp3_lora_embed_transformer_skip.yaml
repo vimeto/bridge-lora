@@ -1,0 +1,60 @@
+# Experiment 3: LoRA embedding (trainable), Transformer skip connectors, original LM head
+# Tests: Trainable LoRA embedding with Transformer block skip connectors
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.00005
+  epochs: 8
+  batch_size: 4
+  gradient_clip: 1.0
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 150
+
+connectors:
+  type: transformer
+  skip_distance: 4
+  strategy: uniform
+  config:
+    num_heads: 8
+    head_dim: 64
+    use_sliding_window: false
+    window_size: null
+    has_ffn: true
+    ffn_config:
+      hidden_dim: 1024
+      activation: silu
+      use_glu: true
+    dropout: 0.1
+  embedding_lora:
+    enabled: true
+    rank: 32
+    alpha: 64.0
+    dropout: 0.0
+    apply_to_embedding: true   # LoRA embedding
+    apply_to_lm_head: false    # Original LM head
+    tie_weights: false
+    trainable: true
+    init_mode: zeros
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  save_interval: 1000
+  save_dir: ./checkpoints/exp3_lora_embed_transformer_skip
+  experiment_name: exp3_lora_embed_transformer_skip
+  use_wandb: true
+  wandb_project: bridge-lora

@@ -1,0 +1,91 @@
+# Distributed Transformer (gap=15, EDGE MODE, 20ms simulated latency)
+# Tests realistic WAN conditions with added network delay
+#
+# Architecture:
+#   Edge Process: embedding → connectors → LM head → loss computation
+#   Server Process: backbone transformer layers only (frozen)
+#
+# Network Simulation:
+#   - added_latency_ms: 20.0 (simulates ~40ms round-trip for WAN)
+#   - Applied on both forward and backward passes
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/transformer_gap15_edge_latency20ms.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/transformer_gap15_edge_latency20ms.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 500
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 50
+  torch_compile: false
+
+connectors:
+  type: transformer
+  skip_distance: 15
+  strategy: uniform
+  config:
+    num_heads: 32
+    head_dim: 80
+    use_sliding_window: false
+    has_ffn: true
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 10
+  val_interval: 100
+  save_interval: 200
+  save_dir: ./checkpoints/distributed/transformer_gap15_edge_latency20ms
+  experiment_name: transformer_gap15_edge_latency20ms
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    # Simulated network latency (20ms added to each direction)
+    added_latency_ms: 20.0
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true
+    quantization:
+      enabled: false
+
+reference_eval:
+  datasets: [wikitext, c4]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1
+  eval_at_start: true
+  eval_interval: 100
+  eval_at_end: true

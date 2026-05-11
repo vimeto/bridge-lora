@@ -1,0 +1,48 @@
+# Baseline 1: Full Fine-tuning (Upper Bound)
+# All model parameters are trainable with gradient checkpointing for memory efficiency.
+# This represents the maximum achievable performance but requires significant compute.
+
+model:
+  name: qwen3
+
+training:
+  mode: full_finetune
+  learning_rate: 0.00001  # Lower LR for full finetune
+  epochs: 5
+  batch_size: 2
+  gradient_clip: 1.0
+  weight_decay: 0.01
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.0000001
+    warmup_steps: 100
+  gradient_checkpointing:
+    enabled: true
+    checkpoint_every_n_layers: null  # Checkpoint all layers
+    selective: false
+
+# Connectors section is ignored for full_finetune mode, but kept for skip_distance reference
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/baseline_full_finetune
+  experiment_name: baseline_full_finetune
+  use_wandb: true
+  wandb_project: bridge-lora

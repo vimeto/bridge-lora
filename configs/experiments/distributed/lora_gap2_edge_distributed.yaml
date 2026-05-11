@@ -1,0 +1,92 @@
+# Distributed LoRA skip connectors experiment (EDGE MODE) - GAP2
+# Optimized for ~2 hour runtime with skip_distance=2 (18 connectors)
+#
+# Architecture:
+#   Edge Process: embedding → connectors → LM head → loss computation
+#   Server Process: backbone transformer layers only (frozen)
+#
+# Timing estimates:
+#   - skip_distance=2 → 18 connectors
+#   - 512 seq length, effective batch 32
+#   - ~2 min per optimizer step
+#   - 2 hours ≈ 60 optimizer steps
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/lora_gap2_edge_distributed.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/lora_gap2_edge_distributed.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 60
+  batch_size: 4
+  effective_batch_size: 32
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 5
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.05
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 1
+  val_interval: 10
+  save_interval: 20
+  save_dir: ./checkpoints/distributed/lora_gap2_edge
+  experiment_name: lora_gap2_edge_distributed
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    # EDGE MODE: embedding, LM head, loss on edge
+    edge_mode: edge
+    # ASYNC MODE: overlap backbone computation with edge communication
+    async_mode: true
+    # No INT8 quantization - full bf16 precision
+    quantization:
+      enabled: false
+      quantize_activations: false
+      quantize_gradients: false
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1

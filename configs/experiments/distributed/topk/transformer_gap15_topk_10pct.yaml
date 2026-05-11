@@ -1,0 +1,98 @@
+# Distributed Transformer (gap=15) with Top-K Gradient Compression (k=10%)
+# Tests conservative gradient compression for high-accuracy scenarios
+#
+# Top-K Compression:
+#   - k: 0.10 (keep top 10% of gradients by magnitude)
+#   - Theoretical compression: ~5-8x for large tensors
+#   - Residual accumulation enabled for error feedback
+#
+# Architecture (EDGE MODE - gradients sent from server to edge):
+#   Edge Process: embedding → connectors → LM head → loss computation
+#   Server Process: backbone transformer layers only (frozen)
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/topk/transformer_gap15_topk_10pct.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/topk/transformer_gap15_topk_10pct.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 500
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 50
+  torch_compile: false
+
+connectors:
+  type: transformer
+  skip_distance: 15
+  strategy: uniform
+  config:
+    num_heads: 32
+    head_dim: 80
+    use_sliding_window: false
+    has_ffn: true
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 10
+  val_interval: 100
+  save_interval: 200
+  save_dir: ./checkpoints/distributed/transformer_gap15_topk_10pct
+  experiment_name: transformer_gap15_topk_10pct
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true
+    # No INT8 quantization - using top-k instead
+    quantization:
+      enabled: false
+    # Top-K gradient compression (10% = conservative)
+    topk:
+      enabled: true
+      k: 0.10
+      residual_accumulation: true
+      apply_to_activations: false
+      apply_to_gradients: true
+
+reference_eval:
+  datasets: [wikitext, c4]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1
+  eval_at_start: true
+  eval_interval: 100
+  eval_at_end: true

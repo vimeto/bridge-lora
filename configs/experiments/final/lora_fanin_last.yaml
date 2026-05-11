@@ -1,0 +1,56 @@
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 100
+  torch_compile: true
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  custom_mappings:
+    - {source: 1, target: -1}
+    - {source: 3, target: -1}
+    - {source: 5, target: -1}
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/final/lora_fanin_last
+  experiment_name: lora_fanin_last
+  use_wandb: true
+  wandb_project: bridge-lora
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 4
+

@@ -1,0 +1,113 @@
+# Distributed Transformer (gap=15) with Combined Top-K + INT8 Compression + 100ms LATENCY
+#
+# NEW FEATURE: Combined compression for maximum bandwidth reduction!
+#
+# Combined Compression:
+#   - Top-K: Keep only top 1% of gradients by magnitude
+#   - INT8: Quantize the kept values from bf16 (2 bytes) to int8 (1 byte)
+#   - Combined effect: ~44x compression ratio (vs ~30x for Top-K alone)
+#   - Residual accumulation enabled for error feedback
+#
+# Bandwidth Comparison (for 256KB gradient tensor):
+#   - No compression: 256 KB
+#   - INT8 only: 128 KB (2x reduction)
+#   - Top-K 1% only: ~8 KB (indices + bf16 values) (~30x)
+#   - Top-K 1% + INT8: ~6 KB (indices + int8 values) (~44x) <-- THIS CONFIG
+#
+# Network Simulation:
+#   - added_latency_ms: 100.0 (simulates ~200ms round-trip for high-latency WAN)
+#   - This tests whether the quality holds under extreme compression + latency
+#
+# Architecture (EDGE MODE):
+#   Edge Process: embedding → connectors → LM head → loss computation
+#   Server Process: backbone transformer layers only (frozen)
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/topk/transformer_gap15_topk_int8_latency100ms.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/topk/transformer_gap15_topk_int8_latency100ms.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 300
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 30
+  torch_compile: false
+
+connectors:
+  type: transformer
+  skip_distance: 15
+  strategy: uniform
+  config:
+    num_heads: 32
+    head_dim: 80
+    use_sliding_window: false
+    has_ffn: true
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 10
+  val_interval: 50
+  save_interval: 100
+  save_dir: ./checkpoints/distributed/transformer_gap15_topk_int8_combined
+  experiment_name: transformer_gap15_topk_int8_combined
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    # High simulated network latency (WAN conditions)
+    added_latency_ms: 100.0
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true
+    # No standalone INT8 quantization - combined with top-k below
+    quantization:
+      enabled: false
+    # Top-K + INT8 combined compression (NEW!)
+    topk:
+      enabled: true
+      k: 0.01  # Keep top 1% of gradients
+      residual_accumulation: true
+      combine_with_int8: true  # NEW: Also quantize kept values to INT8
+      apply_to_activations: false
+      apply_to_gradients: true
+
+reference_eval:
+  datasets: [wikitext, c4]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1
+  eval_at_start: true
+  eval_interval: 50
+  eval_at_end: true

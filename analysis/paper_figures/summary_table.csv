@@ -1,0 +1,7 @@
+Model,Connector,Gap,Val Loss,Time (min)
+Llama-3.2-3B,Transformer,2,1.470,53.1
+Llama-3.2-3B,GLU-FFN,2,1.466,42.4
+Llama-3.2-3B,LoRA,2,1.669,27.1
+Qwen3-4B,Transformer,4,1.569,77.0
+Qwen3-4B,GLU-FFN,2,1.599,42.7
+Qwen3-4B,LoRA,2,1.733,60.8

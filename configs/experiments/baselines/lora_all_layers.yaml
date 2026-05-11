@@ -1,0 +1,53 @@
+# Baseline 2: LoRA on All Layers (Standard PEFT)
+# Applies LoRA adapters to attention projections (Q, K, V, O) in every transformer block.
+# This is the standard parameter-efficient fine-tuning approach for comparison.
+
+model:
+  name: qwen3
+
+training:
+  mode: lora_all_layers
+  learning_rate: 0.0001
+  epochs: 8
+  batch_size: 4
+  gradient_clip: 1.0
+  weight_decay: 0.01
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 150
+  lora_config:
+    rank: 8
+    alpha: 16.0
+    dropout: 0.0
+    target_modules:
+      - q_proj
+      - k_proj
+      - v_proj
+      - o_proj
+
+# Connectors section is ignored for lora_all_layers mode
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/baseline_lora_all_layers
+  experiment_name: baseline_lora_all_layers
+  use_wandb: true
+  wandb_project: bridge-lora

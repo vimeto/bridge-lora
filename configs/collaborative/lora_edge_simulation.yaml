@@ -1,0 +1,82 @@
+# Collaborative LoRA Training Configuration
+# ==========================================
+# This config enables simulated edge device training where:
+# - The backbone (frozen transformer layers) runs on the main GPU without delay
+# - Connectors (LoRA adapters) run on simulated edge devices with network latency
+#
+# Network simulation parameters approximate real edge device communication:
+# - Latency: 10-100ms (typical for edge-to-cloud communication)
+# - Bandwidth: 100 Mbps (typical mobile/edge network)
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1e-4
+  epochs: 3
+  batch_size: 2
+  effective_batch_size: 64
+  gradient_clip: 1.0
+  weight_decay: 0.01
+  scheduler:
+    type: cosine
+    warmup_steps: 100
+    min_lr: 1e-6
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.0
+
+data:
+  dataset: aya-sft
+  languages:
+    - Finnish
+    - Swedish
+    - English
+    - Spanish
+  max_length: 512
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./model_checkpoints/collaborative_lora
+  use_wandb: true
+  wandb_project: bridge-lora-collaborative
+  experiment_name: lora_edge_sim_10_100ms
+
+reference_eval:
+  datasets:
+    - wikitext
+  max_samples: 512
+  batch_size: 4
+
+# Collaborative inference settings
+collaborative:
+  enabled: true
+  num_edge_devices: 1  # One edge device per connector
+  edge_compute_device: cpu  # Connectors run on CPU to simulate edge
+
+  # Network simulation parameters (realistic edge network)
+  min_latency_ms: 10.0    # Best case latency
+  max_latency_ms: 100.0   # Worst case latency
+  bandwidth_mbps: 100.0   # Typical mobile bandwidth
+  jitter_factor: 0.1      # 10% jitter
+  packet_loss_rate: 0.0   # No packet loss simulation
+
+  # Strategy: only connectors on edge, backbone on main GPU
+  strategy: connector_only
+
+  # Logging
+  log_communication_stats: true
+  save_communication_report: true

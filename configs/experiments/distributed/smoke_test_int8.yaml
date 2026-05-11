@@ -1,0 +1,80 @@
+# Smoke test for INT8 quantized communication
+# This config is for quick verification that INT8 quantization works correctly.
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/smoke_test_int8.yaml --device cpu
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/smoke_test_int8.yaml --device cpu --max-steps 3 --no-wandb
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 10
+  batch_size: 1
+  effective_batch_size: 2  # grad_accum = 2
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 2
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 18  # Only 2 connectors for fast smoke test
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.0
+
+data:
+  dataset: aya-sft
+  languages: [English]  # Single language for speed
+  max_length: 64  # Short sequences
+  max_samples: 100  # Small dataset
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 1
+  val_interval: 10
+  save_interval: null
+  save_dir: ./checkpoints/smoke_test_int8
+  experiment_name: smoke_test_int8
+  use_wandb: false
+  wandb_project: null
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: false
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 120.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true
+    # INT8 QUANTIZATION: enable for testing
+    quantization:
+      enabled: true
+      quantize_activations: true
+      quantize_gradients: true
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 32
+  max_length: 64
+  batch_size: 1

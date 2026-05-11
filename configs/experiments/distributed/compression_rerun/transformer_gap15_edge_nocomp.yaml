@@ -1,0 +1,95 @@
+# Compression Rerun: Baseline (No Compression)
+# Part of controlled compression comparison experiment
+#
+# All compression configs use IDENTICAL settings (transformer connectors,
+# same training params, same steps) - only compression differs.
+#
+# Compression Strategies Being Compared:
+#   1. No compression (this config) - baseline
+#   2. INT8 quantization - ~50% bandwidth reduction
+#   3. Top-K 1% - ~99% sparsity
+#   4. Top-K 5% - ~95% sparsity
+#   5. Top-K 10% - ~90% sparsity
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/compression_rerun/transformer_gap15_edge_nocomp.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/compression_rerun/transformer_gap15_edge_nocomp.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 300
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 30
+  torch_compile: false
+
+connectors:
+  type: transformer
+  skip_distance: 15
+  strategy: uniform
+  config:
+    num_heads: 32
+    head_dim: 80
+    use_sliding_window: false
+    has_ffn: true
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 10
+  val_interval: 50
+  save_interval: 100
+  save_dir: ./checkpoints/distributed/compression_rerun/transformer_gap15_edge_nocomp
+  experiment_name: transformer_gap15_edge_nocomp_rerun
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true
+    # NO compression - baseline
+    quantization:
+      enabled: false
+    topk:
+      enabled: false
+
+reference_eval:
+  datasets: [wikitext, c4]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1
+  eval_at_start: true
+  eval_interval: 50
+  eval_at_end: true

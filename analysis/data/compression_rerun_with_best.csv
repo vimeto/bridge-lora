@@ -1,0 +1,6 @@
+name,compression_type,compression_k,best_val_loss,best_val_step,final_val_loss,final_train_loss
+transformer_gap15_edge_topk5_rerun,topk,0.05,1.78609375,24,1.797734375,1.3760894775390624
+transformer_gap15_edge_int8_rerun,int8,1.0,1.806640625,18,1.825546875,1.285845947265625
+transformer_gap15_edge_topk10_rerun,topk,0.1,1.782265625,12,1.8884375,1.44375
+transformer_gap15_edge_topk1_rerun,topk,0.01,1.8059375,98,1.816484375,1.513763427734375
+transformer_gap15_edge_nocomp_rerun,none,1.0,1.75890625,12,1.792890625,1.0839202880859375

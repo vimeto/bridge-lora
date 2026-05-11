@@ -1,0 +1,60 @@
+# Experiment 5: Tied LoRA embedding + LM head (trainable), Transformer skip connectors, rank 32
+# Tests: Tied LoRA weights (shared between embedding and LM head) with Transformer skip connectors
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.00005
+  epochs: 8
+  batch_size: 4
+  gradient_clip: 1.0
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 150
+
+connectors:
+  type: transformer
+  skip_distance: 4
+  strategy: uniform
+  config:
+    num_heads: 8
+    head_dim: 64
+    use_sliding_window: false
+    window_size: null
+    has_ffn: true
+    ffn_config:
+      hidden_dim: 1024
+      activation: silu
+      use_glu: true
+    dropout: 0.1
+  embedding_lora:
+    enabled: true
+    rank: 32
+    alpha: 64.0
+    dropout: 0.0
+    apply_to_embedding: true   # Required for tie_weights
+    apply_to_lm_head: true     # Required for tie_weights
+    tie_weights: true          # Share LoRA weights between embedding and LM head
+    trainable: true
+    init_mode: zeros
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  save_interval: 1000
+  save_dir: ./checkpoints/exp5_tied_lora_transformer_skip_rank32
+  experiment_name: exp5_tied_lora_transformer_skip_rank32
+  use_wandb: true
+  wandb_project: bridge-lora

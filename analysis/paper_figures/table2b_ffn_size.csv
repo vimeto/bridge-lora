@@ -1,0 +1,9 @@
+Model,FFN Size,Val Loss
+Llama-3.2-3B,1/8,1.519
+Llama-3.2-3B,1/4,1.5077
+Llama-3.2-3B,1/2,1.4827
+Llama-3.2-3B,Full,1.4775
+Qwen3-4B,1/8,1.7084
+Qwen3-4B,1/4,1.6008
+Qwen3-4B,1/2,1.5987
+Qwen3-4B,Full,1.6366

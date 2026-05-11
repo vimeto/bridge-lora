@@ -1,0 +1,82 @@
+# Distributed LoRA skip connectors experiment
+# This config enables real TCP communication between edge (connectors) and server (backbone)
+#
+# Architecture: Server (backbone) on GPU + Edge (connectors) on separate process
+# Estimated runtime: ~2h with 500 steps at ~16.5s/step
+#
+# Usage:
+#   Terminal 1: python scripts/edge_training_server.py --config configs/experiments/distributed/lora_gap2_distributed.yaml
+#   Terminal 2: python scripts/distributed_train.py --config configs/experiments/distributed/lora_gap2_distributed.yaml --max-steps 500
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 500  # ~2h runtime at ~16.5s/step
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 50
+  torch_compile: false  # Disable for distributed mode
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/distributed/lora_gap2
+  experiment_name: lora_gap2_distributed
+  use_wandb: true
+  wandb_project: bridge-lora
+
+# Collaborative inference configuration
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  # Real distributed communication settings
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    # Additional latency to simulate WAN conditions (ms)
+    # Set to 0 for local testing, increase for realistic edge-server simulation
+    added_latency_ms: 0.0
+    # Edge device for connector computations
+    edge_device: cuda:0
+    # Socket settings
+    timeout: 60.0
+    tcp_nodelay: true
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1

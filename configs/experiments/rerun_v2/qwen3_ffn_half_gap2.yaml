@@ -1,0 +1,55 @@
+# RERUN V2: Qwen3-4B FFN Hidden Dim Ablation: 1/2 of hidden_size
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.0001
+  epochs: 10
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  weight_decay: 0.01
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 100
+
+connectors:
+  type: ffn
+  skip_distance: 2
+  strategy: uniform
+  config:
+    hidden_dim: 1280
+    activation: silu
+    use_glu: true
+    dropout: 0.1
+    layer_norm: true
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/rerun_v2/qwen3_ffn_half_gap2
+  experiment_name: qwen3_ffn_half_gap2_v2
+  use_wandb: true
+  wandb_project: bridge-lora
+  tags: [rerun_v2, export]
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 4

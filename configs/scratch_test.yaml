@@ -1,0 +1,44 @@
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.0001
+  epochs: 1
+  batch_size: 1
+  effective_batch_size: 4
+  gradient_clip: 1.0
+  scheduler:
+    type: constant
+    min_lr: 0.0001
+    warmup_steps: 0
+  max_steps: 1
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8
+    dropout: 0.0
+
+data:
+  dataset: wikitext
+  max_length: 64
+  max_samples: 10
+
+hardware:
+  device: cpu
+  precision: fp32
+
+logging:
+  log_interval: 1
+  val_interval: 2
+  save_interval: 1
+  save_dir: ./checkpoints/scratch_test
+  experiment_name: scratch_test
+  use_wandb: false
+
+reference_eval:
+  datasets: []

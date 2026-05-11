@@ -1,0 +1,84 @@
+# Distributed Transformer skip connectors experiment (gap=2, EDGE MODE)
+# Embedding, LM head, and loss computation run on the EDGE device
+#
+# Architecture:
+#   Edge Process: embedding → connectors → LM head → loss computation
+#   Server Process: backbone transformer layers only (frozen)
+#
+# Connectors: 17 transformer blocks (layers 0,2,4,...,32 -> 2,4,6,...,34)
+# Estimated runtime: ~2h with 360 steps
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/transformer_gap2_edge_distributed.yaml
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/transformer_gap2_edge_distributed.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 360  # ~2h runtime
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 36
+  torch_compile: false
+
+connectors:
+  type: transformer
+  skip_distance: 2
+  strategy: uniform
+  config:
+    num_heads: 8
+    head_dim: 64
+    use_sliding_window: false
+    has_ffn: true
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 10
+  val_interval: 100
+  save_interval: 100
+  save_dir: ./checkpoints/distributed/transformer_gap2_edge
+  experiment_name: transformer_gap2_edge_distributed
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 60.0
+    tcp_nodelay: true
+    # EDGE MODE: embedding, LM head, loss on edge
+    edge_mode: edge
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1

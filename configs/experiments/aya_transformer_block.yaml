@@ -1,0 +1,46 @@
+# Aya SFT training with Transformer block skip connectors
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.00005
+  epochs: 3
+  batch_size: 4
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 150
+
+connectors:
+  type: transformer
+  skip_distance: 4  # Skip more layers with stronger connector
+  strategy: uniform
+  config:
+    num_heads: 8
+    head_dim: 64
+    use_sliding_window: false
+    window_size: null
+    has_ffn: true
+    ffn_config:
+      hidden_dim: 1024
+      activation: silu
+      use_glu: true
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 50
+  save_interval: 1000
+  save_dir: ./checkpoints/aya_transformer_block
+  experiment_name: aya_transformer_block

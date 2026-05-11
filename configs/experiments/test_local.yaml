@@ -1,0 +1,43 @@
+# Quick test config for local validation
+# Uses small batch size, limited samples for fast testing
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 0.0001
+  epochs: 1
+  batch_size: 2
+  gradient_clip: 1.0
+  weight_decay: 0.01
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 10
+
+connectors:
+  type: lora
+  skip_distance: 2
+  strategy: uniform
+  config:
+    rank: 2
+    alpha: 4.0
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [English]  # Just English for speed
+  max_length: 256  # Shorter sequences
+  max_samples: 100  # Just 100 samples for quick test
+
+hardware:
+  device: auto
+  precision: fp32
+
+logging:
+  log_interval: 5
+  save_interval: null  # Don't save during test
+  save_dir: ./checkpoints/test_local
+  experiment_name: test_local
+  use_wandb: false  # Disable for local test
+  wandb_project: bridge-lora

@@ -1,0 +1,89 @@
+# Distributed LoRA skip connectors (gap=15, SERVER MODE, bs256)
+# Server mode: all forward computation on server, connectors sent to edge
+#
+# Architecture:
+#   Server Process: embedding, frozen backbone, LM head, loss computation
+#   Edge Process: connectors only + optimizer
+#
+# Training:
+#   - batch_size: 4, grad_accum: 64, effective_batch_size: 256
+#   - ~400 optimizer steps for 6 hours at ~50s/step
+#
+# Usage:
+#   Terminal 1: python scripts/edge_training_server.py --config configs/experiments/distributed/lora_gap15_server_bs256.yaml
+#   Terminal 2: python scripts/distributed_train.py --config configs/experiments/distributed/lora_gap15_server_bs256.yaml
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 400  # ~6h runtime at ~50s/step
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 40
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 15
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.05
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 10
+  val_interval: 100
+  save_interval: 200
+  save_dir: ./checkpoints/distributed/lora_gap15_server_bs256
+  experiment_name: lora_gap15_server_bs256
+  use_wandb: true
+  wandb_project: bridge-lora
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: true
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 600.0
+    tcp_nodelay: true
+    # SERVER MODE: embedding, LM head, loss on server
+    edge_mode: server
+    async_mode: true
+    quantization:
+      enabled: false
+
+reference_eval:
+  datasets: [wikitext, c4]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 1
+  eval_at_start: true
+  eval_interval: 200
+  eval_at_end: true

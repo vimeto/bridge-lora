@@ -1,0 +1,60 @@
+# Llama-3.2-3B Transformer Ablation: 16 heads
+# Tests more attention heads in transformer connectors
+
+model:
+  name: llama
+
+training:
+  learning_rate: 0.00003
+  epochs: 3
+  batch_size: 4
+  effective_batch_size: 256
+  gradient_clip: 1.0
+  weight_decay: 0.01
+  torch_compile: false
+  scheduler:
+    type: cosine
+    min_lr: 0.000001
+    warmup_steps: 150
+
+connectors:
+  type: transformer
+  skip_distance: 2
+  strategy: uniform
+  config:
+    num_heads: 16
+    head_dim: 64
+    use_sliding_window: false
+    window_size: null
+    has_ffn: true
+    ffn_config:
+      hidden_dim: 4096
+      activation: silu
+      use_glu: true
+    dropout: 0.1
+
+data:
+  dataset: aya-sft
+  languages: [Finnish, Swedish, English, Spanish]
+  max_length: 512
+  max_samples: null
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 50
+  val_interval: 500
+  save_interval: 1000
+  save_dir: ./checkpoints/ablations/llama_trans_16h_gap2
+  experiment_name: llama_trans_16h_gap2
+  use_wandb: true
+  wandb_project: bridge-lora
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 1024
+  max_length: 512
+  batch_size: 4

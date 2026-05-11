@@ -1,0 +1,80 @@
+# Smoke test for GAP15 configs with INT8 activations only
+# This config is for quick verification that GAP15 with INT8 activations works correctly.
+#
+# Usage:
+#   Terminal 1: python scripts/backbone_server.py --config configs/experiments/distributed/smoke_test_gap15.yaml --device mps
+#   Terminal 2: python scripts/edge_mode_train.py --config configs/experiments/distributed/smoke_test_gap15.yaml --device mps --max-steps 2 --no-wandb
+
+model:
+  name: qwen3
+
+training:
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  epochs: 1
+  max_steps: 10
+  batch_size: 1
+  effective_batch_size: 2
+  gradient_clip: 1.0
+  scheduler:
+    type: cosine
+    min_lr: 1.0e-6
+    warmup_steps: 2
+  torch_compile: false
+
+connectors:
+  type: lora
+  skip_distance: 15  # 3 connectors (0→15, 15→30, 30→35)
+  strategy: uniform
+  config:
+    rank: 4
+    alpha: 8.0
+    dropout: 0.0
+
+data:
+  dataset: aya-sft
+  languages: [English]
+  max_length: 64
+  max_samples: 100
+  streaming: false
+  val_split: 0.1
+
+hardware:
+  device: auto
+  precision: bf16
+
+logging:
+  log_interval: 1
+  val_interval: 10
+  save_interval: null
+  save_dir: ./checkpoints/smoke_test_gap15
+  experiment_name: smoke_test_gap15
+  use_wandb: false
+  wandb_project: null
+
+collaborative:
+  enabled: true
+  log_communication_stats: true
+  save_communication_report: false
+
+  distributed:
+    enabled: true
+    host: localhost
+    base_port: 50000
+    added_latency_ms: 0.0
+    edge_device: cuda:0
+    timeout: 120.0
+    tcp_nodelay: true
+    edge_mode: edge
+    async_mode: true
+    # INT8 quantization for activations only (like lora_gap15_edge_int8_activations.yaml)
+    quantization:
+      enabled: true
+      quantize_activations: true
+      quantize_gradients: false
+
+reference_eval:
+  datasets: [wikitext]
+  max_samples: 32
+  max_length: 64
+  batch_size: 1
