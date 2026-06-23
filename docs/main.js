@@ -109,7 +109,7 @@
         if (!loaded) {
           const id = vFrame.dataset.video;
           const iframe = document.createElement('iframe');
-          iframe.src = `https://www.youtube-nocookie.com/embed/${id}?rel=0`;
+          iframe.src = `https://www.youtube.com/embed/${id}?rel=0`;
           iframe.title = 'BridgeLoRA video overview';
           iframe.loading = 'lazy';
           iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
