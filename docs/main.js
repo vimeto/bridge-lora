@@ -94,5 +94,53 @@
       }, { passive: true });
       window.addEventListener('resize', spy);
     }
+
+    // --- collapsible YouTube video overview ---
+    const vToggle = document.querySelector('.video-toggle');
+    const vPanel = document.getElementById('video-panel');
+    const vFrame = vPanel?.querySelector('.video-panel__frame');
+    if (vToggle && vPanel && vFrame) {
+      const label = vToggle.querySelector('.video-toggle__label');
+      let loaded = false;
+      let hideTimer;
+
+      const openVideo = () => {
+        clearTimeout(hideTimer);
+        if (!loaded) {
+          const id = vFrame.dataset.video;
+          const iframe = document.createElement('iframe');
+          iframe.src = `https://www.youtube-nocookie.com/embed/${id}?rel=0`;
+          iframe.title = 'BridgeLoRA video overview';
+          iframe.loading = 'lazy';
+          iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+          iframe.allowFullscreen = true;
+          vFrame.appendChild(iframe);
+          loaded = true;
+        }
+        vPanel.hidden = false;
+        requestAnimationFrame(() => vPanel.classList.add('open'));
+        vToggle.setAttribute('aria-expanded', 'true');
+        if (label) label.textContent = 'Hide video';
+      };
+
+      const closeVideo = () => {
+        vPanel.classList.remove('open');
+        vToggle.setAttribute('aria-expanded', 'false');
+        if (label) label.textContent = 'Watch the video';
+        // after the collapse, hide and reload to stop playback (robust to reduced-motion)
+        hideTimer = setTimeout(() => {
+          vPanel.hidden = true;
+          const iframe = vFrame.querySelector('iframe');
+          if (iframe) iframe.src = iframe.src;
+        }, 420);
+      };
+
+      vToggle.addEventListener('click', () => {
+        vToggle.getAttribute('aria-expanded') === 'true' ? closeVideo() : openVideo();
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && vToggle.getAttribute('aria-expanded') === 'true') closeVideo();
+      });
+    }
   });
 })();

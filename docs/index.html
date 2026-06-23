@@ -79,12 +79,24 @@
     </div>
 
     <div class="hero__actions">
+      <button class="btn video-toggle" aria-expanded="false" aria-controls="video-panel">
+        <span class="video-toggle__icon" aria-hidden="true">▶</span>
+        <span class="video-toggle__label">Watch the video</span>
+      </button>
       <a class="btn btn--primary" href="https://github.com/vimeto/bridge-lora">View Code →</a>
       <a class="btn" href="#abstract">Read Paper</a>
       <a class="btn" href="#bibtex">Cite</a>
     </div>
   </div>
 </header>
+
+<!-- ===================== VIDEO OVERVIEW (collapsible) ===================== -->
+<section class="video-panel" id="video-panel" aria-label="Video overview" hidden>
+  <div class="video-panel__inner">
+    <div class="video-panel__frame" data-video="EpcbwNzDwFQ"></div>
+    <p class="video-panel__caption">A 13-minute narrated overview of BridgeLoRA.</p>
+  </div>
+</section>
 
 <!-- ===================== LAYOUT (TOC + MAIN) ===================== -->
 <div class="layout">

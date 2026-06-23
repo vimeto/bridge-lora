@@ -327,6 +327,9 @@ body.drawer-open { overflow: hidden; }
   gap: 0.5rem;
   padding: 0.75rem 1.15rem;
   text-decoration: none;
+  font-family: inherit;
+  cursor: pointer;
+  line-height: 1;
   font-size: 0.85rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -339,6 +342,68 @@ body.drawer-open { overflow: hidden; }
 .btn:hover { background: var(--fg); color: var(--bg); transform: translateY(-1px); }
 .btn--primary { background: var(--fg); color: var(--bg); }
 .btn--primary:hover { background: var(--ink); border-color: var(--ink); }
+
+/* --- the standout "Watch the video" button: the page's one ochre accent --- */
+.video-toggle {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 6px 20px var(--ink-soft);
+  animation: video-pulse 2.8s ease-out infinite;
+}
+.video-toggle:hover { background: var(--ink); color: #fff; filter: brightness(1.08); transform: translateY(-1px); }
+.video-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.video-toggle__icon { font-size: 0.7em; line-height: 1; transform: translateY(0.5px); }
+.video-toggle[aria-expanded="true"] { animation: none; }
+@keyframes video-pulse {
+  0%   { box-shadow: 0 6px 20px var(--ink-soft), 0 0 0 0 rgba(154, 100, 24, 0.40); }
+  70%  { box-shadow: 0 6px 20px var(--ink-soft), 0 0 0 12px rgba(154, 100, 24, 0); }
+  100% { box-shadow: 0 6px 20px var(--ink-soft), 0 0 0 0 rgba(154, 100, 24, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-toggle { animation: none; }
+}
+
+/* --- collapsible video panel below the hero --- */
+.video-panel {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transition: max-height 380ms ease, opacity 380ms ease;
+  padding: 0 1.5rem;
+}
+.video-panel.open { max-height: 90vh; opacity: 1; }
+.video-panel__inner {
+  max-width: 56rem;
+  margin: 1.6rem auto 0.4rem;
+  background: var(--paper);
+  border: 1px solid var(--rule-soft);
+  padding: 0.6rem;
+}
+.video-panel__frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+.video-panel__frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.video-panel__caption {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.6rem 0 0.2rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-panel { transition: none; }
+}
 
 /* --- layout: ToC + main ------------------------------------------- */
 
