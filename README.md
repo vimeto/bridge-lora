@@ -4,7 +4,7 @@
 
 [**Project page**](https://vimeto.github.io/bridge-lora/) · [Paper](https://vimeto.github.io/bridge-lora/#abstract) · [Cite](https://vimeto.github.io/bridge-lora/#bibtex)
 
-BridgeLoRA fine-tunes an LLM across an edge↔cloud split by training small *skip connectors* that bridge multiple frozen transformer layers at once. Bridging $d > 1$ layers cuts synchronization points from $O(L)$ to $O(L/d)$ with strided placement. The trainable connectors and their gradients stay on the edge device (and, in Edge Fine-tuning Mode, the labels and the loss) while the server hosts the frozen backbone. The server still receives activations. Later analysis shows the transmitted activations reveal the inputs, so the property is device-local state (the trainable parameters, their gradients and the optimizer state never leave the device), not input privacy.
+BridgeLoRA fine-tunes an LLM across an edge↔cloud split by training small *skip connectors* that bridge multiple frozen transformer layers at once. Bridging $d > 1$ layers cuts synchronization points from $O(L)$ to $O(L/d)$ with strided placement. The trainable connectors and their gradients stay on the edge device (and, in Edge Fine-tuning Mode, the labels and the loss) while the server hosts the frozen backbone. The server still receives activations, which reveal the inputs (see the note below the title).
 
 > **BridgeLoRA: Privacy-preserving Collaborative Skip-Layer Connectors for Efficient Transformer Fine-tuning at the Edge.**
 > Vilhelm Toivonen, Xiang Su, Xiaoli Liu, Sasu Tarkoma, Pan Hui.
@@ -34,7 +34,7 @@ A skip connector $C_{i\to j}$ learns an additive, task-specific correction acros
 | **GLU-FFN** | $\text{SiLU}(hW_g) \odot (hW_u)\,W_d$, $W_d$ zero-init | 3.55–28.32 M (1/8× to full width, with LayerNorm) |
 | **Transformer** | self-attention block + optional FFN, output projection zero-init | 15.7 M (8 heads, FFN width 1024) to 50.3 M (16 heads, FFN width 4096) |
 
-**Modes.** *Edge Fine-tuning* keeps the embeddings, LM head, connectors, optimizer state, labels and loss on the edge. The server receives the embedding output, the frozen-backbone activations, the connector outputs and their gradients. *Cloud Offloading* moves the embeddings and the loss to the server, so the server also receives the token ids and labels. It is faster. In both modes the trainable connectors and their gradients stay on the edge. Later analysis shows the transmitted activations reveal the inputs, so the property is device-local state (the trainable parameters, their gradients and the optimizer state never leave the device), not input privacy.
+**Modes.** *Edge Fine-tuning* keeps the embeddings, LM head, connectors, optimizer state, labels and loss on the edge. The server receives the embedding output, the frozen-backbone activations, the connector outputs and their gradients. *Cloud Offloading* moves the embeddings and the loss to the server, so the server also receives the token ids and labels. It is faster. In both modes the connectors and their gradients stay on the device; the activations the server receives reveal the inputs.
 
 **Placement.** *Uniform* (every $d$ layers — higher quality) or *Fan-in* (all targets at one layer — $\mathcal{O}(1)$ sync points).
 
