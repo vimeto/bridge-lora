@@ -1,22 +1,26 @@
 # BridgeLoRA
 
-**Privacy-preserving collaborative skip-layer connectors for efficient transformer fine-tuning at the edge.**
+**Collaborative skip-layer connectors for transformer fine-tuning across an edge-cloud split, with every trainable parameter kept on the edge device.**
 
 [**Project page**](https://vimeto.github.io/bridge-lora/) · [Paper](https://vimeto.github.io/bridge-lora/#abstract) · [Cite](https://vimeto.github.io/bridge-lora/#bibtex)
 
-BridgeLoRA fine-tunes an LLM across an edge↔cloud split by training small *skip connectors* that bridge multiple frozen transformer layers at once. Bridging $d > 1$ layers cuts synchronization points from $O(L)$ to $O(L/d)$ and lets the edge keep the trainable parameters (and, in Edge Fine-tuning Mode, the data and labels) while the server hosts the frozen backbone.
+BridgeLoRA fine-tunes an LLM across an edge↔cloud split by training small *skip connectors* that bridge multiple frozen transformer layers at once. Bridging $d > 1$ layers cuts synchronization points from $O(L)$ to $O(L/d)$ and lets the edge keep custody of the trainable connectors and their gradients (and, in Edge Fine-tuning Mode, the labels and the loss) while the server hosts the frozen backbone. The server still receives activations, and those reveal the inputs (see Modes below).
 
 > **BridgeLoRA: Privacy-preserving Collaborative Skip-Layer Connectors for Efficient Transformer Fine-tuning at the Edge.**
 > Vilhelm Toivonen, Xiang Su, Xiaoli Liu, Sasu Tarkoma, Pan Hui.
+
+The title is the published ICDCS 2026 title. Later analysis scopes the property to custody of the trainable parameters, not input privacy.
 
 ## Key results
 
 On Aya multilingual SFT with Llama-3.2-3B and Qwen3-4B:
 
-- **Quality.** Transformer / GLU-FFN connectors at gap-2 reach **1.47 val loss on Llama-3.2-3B** vs. 1.66 for standard LoRA on every layer, training 2.7 % of parameters. Skip LoRA matches or beats standard LoRA at every rank tested.
+- **Quality.** Transformer / GLU-FFN connectors at gap-2 reach **1.47 val loss on Llama-3.2-3B** vs. 1.66 for standard LoRA on every layer, training about 12.7 % of parameters (409M in 26 dense-overlap Transformer connectors at gap 2, FFN width 1024, over the 3.21B backbone). Skip LoRA matches or beats standard LoRA at every rank tested.
 - **Latency tolerance.** Validation loss is flat at ≈1.85 from 0–500 ms added latency; only wall-clock scales (+44.5 % at 500 ms). Gap-15 cuts round-trips 85 % at +0.10–0.12 loss.
-- **Bandwidth.** Top-K 5 % → 75 % reduction at +0.3 % loss. INT8 + Top-K 1 % → **40× compression at +0.9 % loss**.
+- **Bandwidth.** Top-K 5 % → 75 % reduction at +0.3 % loss. INT8 + Top-K 1 % → **22× compression at +0.9 % loss** (95.5 % fewer gradient bytes).
 - **Placement.** Fan-in (all connectors target the last layer) gives 7× bandwidth reduction at +0.35–0.53 loss.
+
+**Corrections to the published paper.** The paper reports 2.7 % of parameters and 40× compression. Both are wrong. Its parameter table undercounted Transformer connectors, and its quality checkpoints use a dense-overlap layout (26 connectors on Llama-3.2-3B at gap 2, not 13). Its compression ratio counted half of the 8-byte index of each kept element. The corrected figures are about 12.7 % and 22×. The [project page](https://vimeto.github.io/bridge-lora/#corrections) lists the corrections.
 
 ## How it works
 
@@ -24,13 +28,13 @@ $$h_j \leftarrow h_j + C_{i\to j}(h_i)$$
 
 A skip connector $C_{i\to j}$ learns an additive, task-specific correction across $d = j - i$ frozen layers, which continue to run. Three families span an expressiveness gradient:
 
-| Connector | Form | Params (Llama gap-2, 13 conn.) |
+| Connector | Form | Params per connector (Llama-3.2-3B) |
 |---|---|---|
-| **LoRA** | $h \cdot A B \cdot (\alpha/r)$, $B$ zero-init | 0.32–1.3 M |
-| **GLU-FFN** | $\text{SiLU}(hW_g) \odot (hW_u)\,W_d$, $W_d$ zero-init | 24–192 M (1/8× → full) |
-| **Transformer** | self-attention block + optional FFN, output projection zero-init | 82 M (8 heads) |
+| **LoRA** | $h \cdot A B \cdot (\alpha/r)$, $B$ zero-init | 25–98 K (r = 4–16) |
+| **GLU-FFN** | $\text{SiLU}(hW_g) \odot (hW_u)\,W_d$, $W_d$ zero-init | 1.9–14.7 M (1/8× to full width) |
+| **Transformer** | self-attention block + optional FFN, output projection zero-init | 15.7 M (8 heads, FFN width 1024) to 50.3 M (16 heads, FFN width 4096) |
 
-**Modes.** *Edge Fine-tuning* keeps embeddings, LM head, connectors, optimizer, and labels on the edge; server sees only frozen-backbone activations. *Cloud Offloading* moves embeddings and loss to the server (faster, weaker privacy) but trainable connectors and their gradients still stay on the edge.
+**Modes.** *Edge Fine-tuning* keeps the embeddings, LM head, connectors, optimizer state, labels and loss on the edge. The server receives the embedding output, the frozen-backbone activations and their gradients. These reveal the input: the uploaded embedding maps back to token ids by lookup, and an inversion decoder recovers whole secrets from the activations. *Cloud Offloading* moves the embeddings and the loss to the server, so the server also receives the token ids and labels. It is faster. In both modes the trainable connectors and their gradients stay on the edge. BridgeLoRA gives custody of the trainable parameters, not input privacy.
 
 **Placement.** *Uniform* (every $d$ layers — higher quality) or *Fan-in* (all targets at one layer — $\mathcal{O}(1)$ sync points).
 
@@ -108,7 +112,7 @@ All paper configurations live under `configs/experiments/{final,ablations,baseli
 1. **Default.** Transformer at gap-2, 8 heads.
 2. **Bandwidth / latency constrained.** Move to gap-15 (–85 % round-trips, +0.10–0.12 loss) or fan-in placement.
 3. **Memory constrained.** GLU-FFN at 1/4× hidden. Fall back to LoRA only if GLU-FFN is unaffordable.
-4. **Stack** INT8 + Top-K 1 % for ~40× bandwidth reduction at <1 % quality loss.
+4. **Stack** INT8 + Top-K 1 % for ~22× bandwidth reduction at <1 % quality loss.
 
 Hyperparameters: AdamW (β₁=0.9, β₂=0.999, wd=0.01), bf16, seq-len 512, batch 4 × 8 grad-accum × 8 GPUs (effective 256), 3 epochs cosine + 10 % warmup. LR: 1e-4 (LoRA / GLU-FFN), 5e-5 (Transformer).
 

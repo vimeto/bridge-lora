@@ -740,6 +740,25 @@ figcaption .figlabel {
 .algo__body .kw { color: var(--ink); font-weight: 600; }
 .algo__body .cm { color: var(--muted); font-style: italic; }
 
+/* corrections notice */
+.corrections {
+  border: 1px solid var(--rule-soft);
+  border-left: 3px solid var(--ink);
+  padding: 1.4rem 1.8rem 1rem;
+  margin: -2.5rem 0 3rem;
+  font-size: 0.95rem;
+}
+.corrections h2 {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: var(--ink);
+  margin-bottom: 0.8rem;
+  display: block;
+}
+.corrections ul { margin: 0.6rem 0 0.4rem 1.1rem; }
+.corrections li { margin-bottom: 0.5rem; }
+
 /* pull quote — key results */
 .results {
   background: var(--paper);
